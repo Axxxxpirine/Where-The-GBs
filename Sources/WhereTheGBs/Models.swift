@@ -18,6 +18,20 @@ struct ScanRecord: Identifiable, Hashable, Sendable {
     let status: Status
     let itemCount: Int
     let errorCount: Int
+    let excludedCloudCount: Int
+    let includedCloudProviders: [String]
+
+    var scopeDescription: String {
+        includedCloudProviders.isEmpty
+            ? "Sans stockage cloud"
+            : includedCloudProviders.joined(separator: ", ")
+    }
+}
+
+struct CloudProvider: Identifiable, Hashable, Sendable {
+    var id: String { name }
+    let name: String
+    let path: String
 }
 
 struct StorageEntry: Identifiable, Hashable, Sendable {
@@ -26,6 +40,7 @@ struct StorageEntry: Identifiable, Hashable, Sendable {
         case file
         case symbolicLink
         case aggregate
+        case excludedCloud
         case other
 
         var symbolName: String {
@@ -34,6 +49,7 @@ struct StorageEntry: Identifiable, Hashable, Sendable {
             case .file: "doc.fill"
             case .symbolicLink: "link"
             case .aggregate: "square.stack.3d.up.fill"
+            case .excludedCloud: "cloud.slash.fill"
             case .other: "questionmark.square.dashed"
             }
         }

@@ -4,6 +4,12 @@ import Foundation
 actor DiskScanner {
     static let defaultMinimumRecordedFileSize: Int64 = 8 * 1_024 * 1_024
 
+    struct Options: Sendable {
+        let includedCloudProviders: Set<String>
+
+        static let withoutClouds = Options(includedCloudProviders: [])
+    }
+
     private struct PendingDirectory {
         let path: String
         let parentPath: String?
@@ -36,6 +42,7 @@ actor DiskScanner {
 
     func scan(
         rootURL requestedRootURL: URL = DiskScanner.defaultRootURL,
+        options: Options = .withoutClouds,
         progress: @escaping @Sendable (ScanProgress) -> Void
     ) throws -> UUID {
         let rootURL = Self.canonicalURL(for: requestedRootURL)
@@ -55,7 +62,9 @@ actor DiskScanner {
             freeSpace: rootValues.volumeAvailableCapacityForImportantUsage ?? 0,
             status: .running,
             itemCount: 0,
-            errorCount: 0
+            errorCount: 0,
+            excludedCloudCount: 0,
+            includedCloudProviders: options.includedCloudProviders.sorted()
         )
         let writer = try database.createWriter()
         try writer.begin(record)
@@ -72,6 +81,7 @@ actor DiskScanner {
         var itemCount = 0
         var eventCount = 0
         var errorCount = 0
+        var excludedCloudCount = 0
         var bytesSeen: Int64 = 0
 
         do {
@@ -85,6 +95,30 @@ actor DiskScanner {
                 switch info {
                 case UInt16(FTS_D):
                     itemCount += 1
+                    if let providerName = Self.cloudProviderName(for: path),
+                       !options.includedCloudProviders.contains(providerName) {
+                        guard fts_set(stream, pointer, FTS_SKIP) == 0 else {
+                            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                        }
+                        excludedCloudCount += 1
+                        try writer.insert(
+                            StorageEntry(
+                                scanID: scanID,
+                                path: path,
+                                parentPath: Self.parentPath(of: path),
+                                name: providerName,
+                                kind: .excludedCloud,
+                                logicalSize: 0,
+                                allocatedSize: 0,
+                                modificationDate: nil,
+                                isPackage: false,
+                                isHidden: false,
+                                readError: "Exclu de cette analyse selon la sélection des stockages cloud.",
+                                previousAllocatedSize: nil
+                            )
+                        )
+                        continue
+                    }
                     let metadata = Self.metadata(from: entry.fts_statp)
                     let name = Self.name(for: path, rootPath: rootURL.path, volumeName: record.volumeName)
                     directories.append(
@@ -171,7 +205,13 @@ actor DiskScanner {
             while let directory = directories.last {
                 try finalizeDirectory(path: directory.path, directories: &directories, scanID: scanID, writer: writer)
             }
-            try writer.finish(scanID: scanID, status: .completed, itemCount: itemCount, errorCount: errorCount)
+            try writer.finish(
+                scanID: scanID,
+                status: .completed,
+                itemCount: itemCount,
+                errorCount: errorCount,
+                excludedCloudCount: excludedCloudCount
+            )
             progress(ScanProgress(currentPath: rootURL.path, itemCount: itemCount, bytesSeen: bytesSeen, errorCount: errorCount))
             return scanID
         } catch is CancellationError {
@@ -238,6 +278,14 @@ actor DiskScanner {
             "app", "bundle", "framework", "plugin", "appex", "photoslibrary", "xcodeproj", "xcworkspace"
         ]
         return packageExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    private static func cloudProviderName(for path: String) -> String? {
+        let marker = "/Library/CloudStorage/"
+        guard let markerRange = path.range(of: marker) else { return nil }
+        let provider = String(path[markerRange.upperBound...])
+        guard !provider.isEmpty, !provider.contains("/") else { return nil }
+        return provider
     }
 
     private static func kind(for info: UInt16) -> StorageEntry.Kind {

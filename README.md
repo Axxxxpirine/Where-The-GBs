@@ -23,6 +23,8 @@ Le bouton **Analyser le disque** parcourt le volume de données interne. L’his
 
 Le scanner utilise un parcours physique du système de fichiers : il ne suit ni les liens symboliques ni les volumes montés à l’intérieur du disque. Les tailles de tous les fichiers sont comptées dans leurs dossiers. Pour garder l’analyse et l’historique rapides, seuls les fichiers d’au moins 8 Mo sont enregistrés individuellement ; les autres apparaissent sous « Fichiers de moins de 8 Mo regroupés » dans leur dossier direct. Une analyse annulée est entièrement abandonnée et n’occupe pas d’espace dans l’historique.
 
+Le menu **Clouds** contrôle les fournisseurs présents dans `~/Library/CloudStorage`. L’analyse cloud est désactivée par défaut. Elle peut être activée globalement, puis chaque fournisseur — Google Drive, OneDrive, Synology Drive ou autre — peut être coché séparément. Les fournisseurs exclus restent signalés dans le relevé, avec une taille inconnue, sans que leur arborescence soit parcourue.
+
 ## Développement
 
 ```sh

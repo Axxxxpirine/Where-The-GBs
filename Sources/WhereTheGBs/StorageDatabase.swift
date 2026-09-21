@@ -56,7 +56,8 @@ final class StorageDatabase: @unchecked Sendable {
         try queue.sync {
             let sql = """
             SELECT id, started_at, finished_at, root_path, volume_name,
-                   total_capacity, free_space, status, item_count, error_count
+                   total_capacity, free_space, status, item_count, error_count,
+                   excluded_cloud_count, included_cloud_providers
             FROM scans
             ORDER BY started_at DESC;
             """
@@ -78,7 +79,11 @@ final class StorageDatabase: @unchecked Sendable {
                         freeSpace: sqlite3_column_int64(statement, 6),
                         status: ScanRecord.Status(rawValue: Self.text(statement, 7)) ?? .failed,
                         itemCount: Int(sqlite3_column_int64(statement, 8)),
-                        errorCount: Int(sqlite3_column_int64(statement, 9))
+                        errorCount: Int(sqlite3_column_int64(statement, 9)),
+                        excludedCloudCount: Int(sqlite3_column_int64(statement, 10)),
+                        includedCloudProviders: Self.text(statement, 11)
+                            .split(separator: "\n")
+                            .map(String.init)
                     )
                 )
             }
@@ -218,7 +223,9 @@ final class StorageDatabase: @unchecked Sendable {
             free_space INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL,
             item_count INTEGER NOT NULL DEFAULT 0,
-            error_count INTEGER NOT NULL DEFAULT 0
+            error_count INTEGER NOT NULL DEFAULT 0,
+            excluded_cloud_count INTEGER NOT NULL DEFAULT 0,
+            included_cloud_providers TEXT NOT NULL DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS entries (
@@ -239,6 +246,21 @@ final class StorageDatabase: @unchecked Sendable {
         CREATE INDEX IF NOT EXISTS entries_parent_idx
         ON entries(scan_id, parent_path, allocated_size DESC);
         """)
+        if try !hasColumn("excluded_cloud_count", in: "scans", database: database) {
+            try execute(database, "ALTER TABLE scans ADD COLUMN excluded_cloud_count INTEGER NOT NULL DEFAULT 0;")
+        }
+        if try !hasColumn("included_cloud_providers", in: "scans", database: database) {
+            try execute(database, "ALTER TABLE scans ADD COLUMN included_cloud_providers TEXT NOT NULL DEFAULT '';")
+        }
+    }
+
+    private static func hasColumn(_ column: String, in table: String, database: OpaquePointer?) throws -> Bool {
+        let statement = try prepare(database, "PRAGMA table_info(\(table));")
+        defer { sqlite3_finalize(statement) }
+        while sqlite3_step(statement) == SQLITE_ROW {
+            if text(statement, 1) == column { return true }
+        }
+        return false
     }
 
     private static func removeIncompleteScans(_ database: OpaquePointer?) throws {
@@ -327,8 +349,9 @@ final class ScanWriter {
         let statement = try StorageDatabase.prepare(connection, """
         INSERT INTO scans(
             id, started_at, finished_at, root_path, volume_name, total_capacity,
-            free_space, status, item_count, error_count
-        ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 0, 0);
+            free_space, status, item_count, error_count, excluded_cloud_count,
+            included_cloud_providers
+        ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 0, 0, 0, ?);
         """)
         defer { sqlite3_finalize(statement) }
         StorageDatabase.bind(scan.id.uuidString, to: statement, at: 1)
@@ -338,6 +361,7 @@ final class ScanWriter {
         sqlite3_bind_int64(statement, 5, scan.totalCapacity)
         sqlite3_bind_int64(statement, 6, scan.freeSpace)
         StorageDatabase.bind(scan.status.rawValue, to: statement, at: 7)
+        StorageDatabase.bind(scan.includedCloudProviders.joined(separator: "\n"), to: statement, at: 8)
         try step(statement)
     }
 
@@ -371,11 +395,17 @@ final class ScanWriter {
         try step(statement)
     }
 
-    func finish(scanID: UUID, status: ScanRecord.Status, itemCount: Int, errorCount: Int) throws {
+    func finish(
+        scanID: UUID,
+        status: ScanRecord.Status,
+        itemCount: Int,
+        errorCount: Int,
+        excludedCloudCount: Int
+    ) throws {
         guard !isFinished else { return }
         let statement = try StorageDatabase.prepare(connection, """
         UPDATE scans
-        SET finished_at = ?, status = ?, item_count = ?, error_count = ?
+        SET finished_at = ?, status = ?, item_count = ?, error_count = ?, excluded_cloud_count = ?
         WHERE id = ?;
         """)
         defer { sqlite3_finalize(statement) }
@@ -383,7 +413,8 @@ final class ScanWriter {
         StorageDatabase.bind(status.rawValue, to: statement, at: 2)
         sqlite3_bind_int64(statement, 3, Int64(itemCount))
         sqlite3_bind_int64(statement, 4, Int64(errorCount))
-        StorageDatabase.bind(scanID.uuidString, to: statement, at: 5)
+        sqlite3_bind_int64(statement, 5, Int64(excludedCloudCount))
+        StorageDatabase.bind(scanID.uuidString, to: statement, at: 6)
         try step(statement)
         try StorageDatabase.execute(connection, "COMMIT;")
         isFinished = true

@@ -71,10 +71,18 @@ final class DiskScannerTests: XCTestCase {
                 freeSpace: 0,
                 status: .running,
                 itemCount: 0,
-                errorCount: 0
+                errorCount: 0,
+                excludedCloudCount: 0,
+                includedCloudProviders: []
             )
             try writer.begin(record)
-            try writer.finish(scanID: record.id, status: .cancelled, itemCount: 10, errorCount: 0)
+            try writer.finish(
+                scanID: record.id,
+                status: .cancelled,
+                itemCount: 10,
+                errorCount: 0,
+                excludedCloudCount: 0
+            )
             XCTAssertEqual(try database.scans().count, 1)
         }
 
@@ -97,5 +105,42 @@ final class DiskScannerTests: XCTestCase {
         let rootEntry = try XCTUnwrap(roots.first)
         XCTAssertGreaterThan(rootEntry.allocatedSize, 0)
         XCTAssertTrue(try database.children(scanID: scanID, parentPath: rootEntry.path, comparedWith: nil).isEmpty)
+    }
+
+    func testCloudProvidersCanBeSelectedIndividually() async throws {
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WhereTheGBsTests-\(UUID().uuidString)", isDirectory: true)
+        let root = temporary.appendingPathComponent("Root", isDirectory: true)
+        let cloudRoot = root.appendingPathComponent("Users/Test/Library/CloudStorage", isDirectory: true)
+        let included = cloudRoot.appendingPathComponent("IncludedDrive", isDirectory: true)
+        let excluded = cloudRoot.appendingPathComponent("ExcludedDrive", isDirectory: true)
+        try FileManager.default.createDirectory(at: included, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: excluded, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 16_384).write(to: included.appendingPathComponent("included.dat"))
+        try Data(repeating: 2, count: 16_384).write(to: excluded.appendingPathComponent("excluded.dat"))
+        defer { try? FileManager.default.removeItem(at: temporary) }
+
+        let database = try StorageDatabase(url: temporary.appendingPathComponent("test.sqlite"))
+        let scanner = DiskScanner(database: database, minimumRecordedFileSize: 0)
+        let options = DiskScanner.Options(includedCloudProviders: ["IncludedDrive"])
+        let scanID = try await scanner.scan(rootURL: root, options: options) { _ in }
+        let scan = try XCTUnwrap(database.scans().first)
+        XCTAssertEqual(scan.excludedCloudCount, 1)
+        XCTAssertEqual(scan.includedCloudProviders, ["IncludedDrive"])
+
+        let canonicalCloudPath = scan.rootPath + "/Users/Test/Library/CloudStorage"
+        let includedEntries = try database.children(
+            scanID: scanID,
+            parentPath: canonicalCloudPath + "/IncludedDrive",
+            comparedWith: nil
+        )
+        XCTAssertEqual(includedEntries.map(\.name), ["included.dat"])
+
+        let cloudEntries = try database.children(
+            scanID: scanID,
+            parentPath: canonicalCloudPath,
+            comparedWith: nil
+        )
+        XCTAssertEqual(cloudEntries.first(where: { $0.name == "ExcludedDrive" })?.kind, .excludedCloud)
     }
 }

@@ -63,6 +63,8 @@ struct ContentView: View {
                 .help("Ouvre les réglages macOS. L’autorisation doit être accordée manuellement.")
             }
 
+            cloudMenu
+
             if model.isScanning {
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(progressSummary)
@@ -85,6 +87,32 @@ struct ContentView: View {
             }
         }
         .padding(18)
+    }
+
+    private var cloudMenu: some View {
+        Menu {
+            Toggle("Analyser les stockages cloud", isOn: Binding(
+                get: { model.includeCloudStorage },
+                set: { model.setCloudStorageEnabled($0) }
+            ))
+            Divider()
+            if model.cloudProviders.isEmpty {
+                Text("Aucun stockage cloud détecté")
+            } else {
+                ForEach(model.cloudProviders) { provider in
+                    Toggle(provider.name, isOn: Binding(
+                        get: { model.isCloudProviderSelected(provider.name) },
+                        set: { model.setCloudProvider(provider.name, included: $0) }
+                    ))
+                }
+                Divider()
+                Text("Les clouds non cochés seront signalés sans être parcourus.")
+            }
+        } label: {
+            Label(model.cloudSelectionSummary, systemImage: model.includeCloudStorage ? "cloud" : "cloud.slash")
+        }
+        .disabled(model.isScanning)
+        .help("Choisir les stockages cloud inclus dans la prochaine analyse")
     }
 
     private var progressSummary: String {
@@ -156,6 +184,12 @@ struct OccupiedSpaceView: View {
                     .foregroundStyle(.orange)
                     .help("Le relevé est partiel pour ces emplacements.")
             }
+            if let scan = model.selectedScan, scan.excludedCloudCount > 0 {
+                Label("\(scan.excludedCloudCount.formatted()) clouds exclus", systemImage: "cloud.slash.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help("Ces fournisseurs sont visibles dans l’arborescence, mais leur contenu n’a pas été parcouru.")
+            }
             Text("Taille sur le disque")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -225,7 +259,7 @@ struct EntryRow: View {
                 .frame(width: 18)
             Text(entry.name.isEmpty ? entry.path : entry.name)
                 .lineLimit(1)
-            if entry.readError != nil {
+            if entry.readError != nil && entry.kind != .excludedCloud {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .help(entry.readError ?? "Élément partiellement inaccessible")
@@ -285,6 +319,15 @@ struct InspectorView: View {
                         Text("Fichiers regroupés")
                             .font(.headline)
                         Text("Cette ligne additionne les petits fichiers directement contenus dans ce dossier. Ils sont comptés dans la taille, mais ne sont pas enregistrés individuellement dans l’historique afin de garder les analyses rapides et compactes.")
+                            .foregroundStyle(.secondary)
+                    } else if entry.kind == .excludedCloud {
+                        Divider()
+                        Text("Stockage cloud non analysé")
+                            .font(.headline)
+                        Text("Ce fournisseur a été exclu selon les options de l’analyse. Son contenu n’a pas été parcouru afin qu’il ne ralentisse pas le relevé global.")
+                            .foregroundStyle(.secondary)
+                        Text("Tu peux l’inclure dans une prochaine analyse depuis le menu Clouds.")
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     } else if let explanation = KnownLocations.explanation(for: entry.path) {
                         Divider()
@@ -408,7 +451,7 @@ struct EvolutionView: View {
                 .foregroundStyle(.secondary)
             Picker("Analyse précédente", selection: $model.comparisonScanID) {
                 Text("Choisir").tag(UUID?.none)
-                ForEach(model.scans.filter { $0.status == .completed && $0.id != model.selectedScanID }) { scan in
+                ForEach(model.compatibleComparisonScans) { scan in
                     Text(scan.startedAt.formatted(date: .abbreviated, time: .shortened))
                         .tag(Optional(scan.id))
                 }
@@ -436,7 +479,7 @@ struct HistoryView: View {
                     .frame(width: 20)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(scan.startedAt.formatted(date: .complete, time: .shortened))
-                    Text("\(scan.itemCount.formatted()) éléments · \(scan.errorCount.formatted()) erreurs de lecture")
+                    Text(historyDetail(for: scan))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -473,6 +516,18 @@ struct HistoryView: View {
         } message: {
             Text("Les chemins, tailles et dates de ce relevé seront supprimés de l’historique. Les fichiers du Mac ne seront pas modifiés.")
         }
+    }
+
+    private func historyDetail(for scan: ScanRecord) -> String {
+        var parts = [
+            "\(scan.itemCount.formatted()) éléments",
+            "\(scan.errorCount.formatted()) erreurs de lecture"
+        ]
+        if scan.excludedCloudCount > 0 {
+            parts.append("\(scan.excludedCloudCount.formatted()) clouds exclus")
+        }
+        parts.append(scan.scopeDescription)
+        return parts.joined(separator: " · ")
     }
 
     private func statusSymbol(_ status: ScanRecord.Status) -> String {

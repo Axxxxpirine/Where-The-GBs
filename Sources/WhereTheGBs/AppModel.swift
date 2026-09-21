@@ -14,12 +14,18 @@ final class AppModel: ObservableObject {
     @Published var scanStartedAt: Date?
     @Published var progress = ScanProgress.idle
     @Published var errorMessage: String?
+    @Published var includeCloudStorage = false
+    @Published var cloudProviders: [CloudProvider] = []
+    @Published var selectedCloudProviderNames: Set<String> = []
 
     private(set) var database: StorageDatabase?
     private var scanner: DiskScanner?
     private var scanTask: Task<Void, Never>?
+    private let defaults: UserDefaults
 
-    init(databaseURL: URL? = nil) {
+    init(databaseURL: URL? = nil, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        includeCloudStorage = defaults.bool(forKey: "scanCloudStorage")
         do {
             let database = try StorageDatabase(url: databaseURL ?? StorageDatabase.defaultURL())
             self.database = database
@@ -27,6 +33,7 @@ final class AppModel: ObservableObject {
         } catch {
             errorMessage = error.localizedDescription
         }
+        refreshCloudProviders()
     }
 
     var selectedScan: ScanRecord? {
@@ -35,6 +42,15 @@ final class AppModel: ObservableObject {
 
     var comparisonScan: ScanRecord? {
         scans.first { $0.id == comparisonScanID }
+    }
+
+    var compatibleComparisonScans: [ScanRecord] {
+        guard let selectedScan else { return [] }
+        return scans.filter {
+            $0.status == .completed
+                && $0.id != selectedScan.id
+                && $0.includedCloudProviders == selectedScan.includedCloudProviders
+        }
     }
 
     var fullDiskAccessLikelyGranted: Bool {
@@ -48,6 +64,7 @@ final class AppModel: ObservableObject {
     }
 
     func start() async {
+        refreshCloudProviders()
         await refreshScans()
     }
 
@@ -57,9 +74,11 @@ final class AppModel: ObservableObject {
         scanStartedAt = Date()
         progress = .idle
         errorMessage = nil
+        let includedCloudProviders = includeCloudStorage ? selectedCloudProviderNames : []
+        let options = DiskScanner.Options(includedCloudProviders: includedCloudProviders)
         scanTask = Task { [self] in
             do {
-                let newScanID = try await scanner.scan { [weak self] progress in
+                let newScanID = try await scanner.scan(options: options) { [weak self] progress in
                     Task { @MainActor in
                         self?.progress = progress
                     }
@@ -179,6 +198,53 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.open(url)
     }
 
+    func setCloudStorageEnabled(_ enabled: Bool) {
+        includeCloudStorage = enabled
+        defaults.set(enabled, forKey: "scanCloudStorage")
+    }
+
+    func setCloudProvider(_ name: String, included: Bool) {
+        if included {
+            selectedCloudProviderNames.insert(name)
+        } else {
+            selectedCloudProviderNames.remove(name)
+        }
+        defaults.set(Array(selectedCloudProviderNames).sorted(), forKey: "selectedCloudProviders")
+    }
+
+    func isCloudProviderSelected(_ name: String) -> Bool {
+        selectedCloudProviderNames.contains(name)
+    }
+
+    var cloudSelectionSummary: String {
+        guard includeCloudStorage else { return "Clouds exclus" }
+        let count = selectedCloudProviderNames.intersection(Set(cloudProviders.map(\.name))).count
+        return count == 0 ? "Aucun cloud" : "Clouds : \(count)/\(cloudProviders.count)"
+    }
+
+    private func refreshCloudProviders() {
+        let cloudRoot = URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/CloudStorage", isDirectory: true)
+        let keys: Set<URLResourceKey> = [.isDirectoryKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: cloudRoot,
+            includingPropertiesForKeys: Array(keys),
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        cloudProviders = urls.compactMap { url in
+            guard (try? url.resourceValues(forKeys: keys).isDirectory) == true else { return nil }
+            return CloudProvider(name: url.lastPathComponent, path: url.path)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+
+        if defaults.object(forKey: "selectedCloudProviders") == nil {
+            selectedCloudProviderNames = Set(cloudProviders.map(\.name))
+            defaults.set(Array(selectedCloudProviderNames).sorted(), forKey: "selectedCloudProviders")
+        } else {
+            selectedCloudProviderNames = Set(defaults.stringArray(forKey: "selectedCloudProviders") ?? [])
+        }
+    }
+
     private func chooseDefaultComparison() {
         guard let selectedScanID,
               let selectedIndex = scans.firstIndex(where: { $0.id == selectedScanID }) else {
@@ -187,9 +253,12 @@ final class AppModel: ObservableObject {
         }
         if let comparisonScanID,
            comparisonScanID != selectedScanID,
-           scans.contains(where: { $0.id == comparisonScanID }) {
+           compatibleComparisonScans.contains(where: { $0.id == comparisonScanID }) {
             return
         }
-        comparisonScanID = scans.dropFirst(selectedIndex + 1).first(where: { $0.status == .completed })?.id
+        let currentScope = scans[selectedIndex].includedCloudProviders
+        comparisonScanID = scans.dropFirst(selectedIndex + 1).first(where: {
+            $0.status == .completed && $0.includedCloudProviders == currentScope
+        })?.id
     }
 }
