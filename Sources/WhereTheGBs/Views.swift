@@ -183,7 +183,7 @@ struct OccupiedSpaceView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                if let scan = model.selectedScan, !model.fullDiskAccessLikelyGranted {
+                if let scan = model.selectedScan, !scan.hadFullDiskAccess {
                     HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.shield.fill")
                             .foregroundStyle(.orange)
@@ -203,27 +203,6 @@ struct OccupiedSpaceView: View {
                     .padding(.vertical, 10)
                     .background(Color.orange.opacity(0.10))
                     Divider()
-                } else if let scan = model.selectedScan, scan.errorCount > 0 {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Relève la référence une nouvelle fois")
-                                .font(.subheadline.weight(.semibold))
-                            Text("L’accès complet est actif, mais ce relevé avait encore \(scan.errorCount.formatted()) accès refusés. Relance l’analyse pour obtenir un résultat plus complet.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Relancer l’analyse") {
-                            model.startScan()
-                        }
-                        .disabled(model.isScanning)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Color.orange.opacity(0.10))
-                    Divider()
                 } else if model.selectedScan != nil && model.compatibleComparisonScans.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.circle.fill")
@@ -231,7 +210,7 @@ struct OccupiedSpaceView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Point de référence prêt")
                                 .font(.subheadline.weight(.semibold))
-                            Text("Déplie Users, puis ton dossier personnel : les éléments sont classés du plus lourd au plus léger. Après une nouvelle perte d’espace, relance la même analyse et ouvre Évolution.")
+                            Text("Déplie Users, puis ton dossier personnel : les éléments sont classés du plus lourd au plus léger. Les zones système que macOS protège encore sont signalées et ignorées.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -280,6 +259,10 @@ struct OccupiedSpaceView: View {
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
+                if let scan = model.selectedScan, scan.hadFullDiskAccess, scan.errorCount > 0 {
+                    Label("\(scan.errorCount.formatted()) zones système protégées", systemImage: "shield.lefthalf.filled")
+                        .help("macOS conserve certaines zones système inaccessibles, même avec l’accès complet au disque.")
+                }
                 if let scan = model.selectedScan, scan.excludedCloudCount > 0 {
                     Label("\(scan.excludedCloudCount.formatted()) clouds exclus", systemImage: "cloud.slash")
                         .help("Ces fournisseurs sont visibles dans l’arborescence, mais leur contenu n’a pas été parcouru.")
