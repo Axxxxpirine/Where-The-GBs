@@ -1,7 +1,14 @@
 import SwiftUI
 
+private enum AppSection: Hashable {
+    case occupiedSpace
+    case evolution
+    case history
+}
+
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var selectedSection: AppSection = .occupiedSpace
 
     var body: some View {
         VStack(spacing: 0) {
@@ -10,15 +17,29 @@ struct ContentView: View {
             if model.scans.isEmpty && !model.isScanning {
                 emptyState
             } else {
-                TabView {
-                    OccupiedSpaceView()
-                        .tabItem { Label("Espace occupé", systemImage: "internaldrive") }
-                    EvolutionView()
-                        .tabItem { Label("Évolution", systemImage: "arrow.up.arrow.down") }
-                    HistoryView()
-                        .tabItem { Label("Historique", systemImage: "clock.arrow.circlepath") }
+                VStack(spacing: 0) {
+                    Picker("Vue", selection: $selectedSection) {
+                        Text("Espace occupé").tag(AppSection.occupiedSpace)
+                        Text("Évolution").tag(AppSection.evolution)
+                        Text("Historique").tag(AppSection.history)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 300)
+                    .padding(.vertical, 10)
+
+                    Divider()
+
+                    switch selectedSection {
+                    case .occupiedSpace:
+                        OccupiedSpaceView()
+                    case .evolution:
+                        EvolutionView()
+                    case .history:
+                        HistoryView()
+                    }
                 }
-                .padding(.top, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .frame(minWidth: 980, minHeight: 680)
@@ -150,14 +171,55 @@ struct OccupiedSpaceView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                if model.selectedScan != nil && model.compatibleComparisonScans.isEmpty {
+                if let scan = model.selectedScan, !model.fullDiskAccessLikelyGranted {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.shield.fill")
+                            .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Autorisation requise avant de créer la référence")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Ce relevé contient \(scan.errorCount.formatted()) accès refusés. Accorde l’accès complet au disque, rouvre l’app, puis relance l’analyse.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Ouvrir les réglages") {
+                            model.openFullDiskAccessSettings()
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Color.orange.opacity(0.10))
+                    Divider()
+                } else if let scan = model.selectedScan, scan.errorCount > 0 {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Relève la référence une nouvelle fois")
+                                .font(.subheadline.weight(.semibold))
+                            Text("L’accès complet est actif, mais ce relevé avait encore \(scan.errorCount.formatted()) accès refusés. Relance l’analyse pour obtenir un résultat plus complet.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Relancer l’analyse") {
+                            model.startScan()
+                        }
+                        .disabled(model.isScanning)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Color.orange.opacity(0.10))
+                    Divider()
+                } else if model.selectedScan != nil && model.compatibleComparisonScans.isEmpty {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Point de référence enregistré")
+                            Text("Point de référence prêt")
                                 .font(.subheadline.weight(.semibold))
-                            Text("Explore les dossiers volumineux maintenant, puis relance la même analyse après avoir perdu de l’espace pour identifier précisément ce qui a changé.")
+                            Text("Déplie Users, puis ton dossier personnel : les éléments sont classés du plus lourd au plus léger. Après une nouvelle perte d’espace, relance la même analyse et ouvre Évolution.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -174,53 +236,50 @@ struct OccupiedSpaceView: View {
                     EntryDisclosureRow(entry: entry)
                 }
                 .listStyle(.inset)
+                .frame(maxHeight: .infinity)
             }
             .frame(minWidth: 580)
+            .frame(maxHeight: .infinity)
 
             InspectorView(entry: model.selectedEntry)
                 .frame(minWidth: 280, idealWidth: 330, maxWidth: 420)
+                .frame(maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var scanPicker: some View {
-        HStack {
-            Text("Relevé")
-                .foregroundStyle(.secondary)
-            Picker("Relevé", selection: $model.selectedScanID) {
-                Text("Sélectionner").tag(UUID?.none)
-                ForEach(model.scans.filter { $0.status == .completed }) { scan in
-                    Text(scan.startedAt.formatted(date: .abbreviated, time: .shortened))
-                        .tag(Optional(scan.id))
+        VStack(spacing: 5) {
+            HStack {
+                Text("Relevé")
+                    .foregroundStyle(.secondary)
+                Picker("Relevé", selection: $model.selectedScanID) {
+                    Text("Sélectionner").tag(UUID?.none)
+                    ForEach(model.scans.filter { $0.status == .completed }) { scan in
+                        Text(scan.startedAt.formatted(date: .abbreviated, time: .shortened))
+                            .tag(Optional(scan.id))
+                    }
                 }
-            }
-            .labelsHidden()
-            .frame(maxWidth: 280)
-            Spacer()
-            if let scan = model.selectedScan, scan.errorCount > 0 {
-                Label("\(scan.errorCount.formatted()) accès refusés", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .help("Le relevé est partiel pour ces emplacements.")
-            }
-            if let scan = model.selectedScan, scan.excludedCloudCount > 0 {
-                Label("\(scan.excludedCloudCount.formatted()) clouds exclus", systemImage: "cloud.slash.fill")
+                .labelsHidden()
+                .frame(maxWidth: 280)
+                Spacer()
+                Text("Taille sur le disque")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .help("Ces fournisseurs sont visibles dans l’arborescence, mais leur contenu n’a pas été parcouru.")
             }
-            Text("Taille sur le disque")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                if let scan = model.selectedScan, scan.excludedCloudCount > 0 {
+                    Label("\(scan.excludedCloudCount.formatted()) clouds exclus", systemImage: "cloud.slash")
+                        .help("Ces fournisseurs sont visibles dans l’arborescence, mais leur contenu n’a pas été parcouru.")
+                }
+                Spacer()
+                Text("Éléments de moins de 8 Mo regroupés")
+            }
+            .font(.caption2)
+            .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .overlay(alignment: .bottomTrailing) {
-            Text("Les éléments < 8 Mo sont regroupés par dossier")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .padding(.trailing, 16)
-                .offset(y: 8)
-        }
+        .padding(.vertical, 8)
     }
 }
 
