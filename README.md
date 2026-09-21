@@ -1,0 +1,31 @@
+# Where The GBs?
+
+Application macOS locale et en lecture seule pour comprendre l’occupation du disque et son évolution entre deux analyses manuelles.
+
+## Construire l’application locale
+
+```sh
+./scripts/build-app.sh
+```
+
+Le résultat se trouve dans `dist/Where The GBs.app`. Le script compile en mode Release, crée un bundle macOS et applique une signature locale ad hoc. Il ne lance pas l’application. Après une nouvelle compilation, macOS peut demander d’ajouter à nouveau le bundle à l’accès complet au disque.
+
+Au premier lancement, ajoute cette application dans **Réglages Système > Confidentialité et sécurité > Accès complet au disque**, puis relance-la. Cette permission est nécessaire pour que le résultat ne masque pas les dossiers protégés.
+
+## Travailler dans Xcode
+
+1. Ouvrir `Package.swift` dans Xcode.
+2. Sélectionner le schéma **WhereTheGBs** et **My Mac**.
+3. Lancer l’application.
+4. Pour une analyse réellement complète, utiliser le bundle construit ci-dessus et lui accorder l’accès complet au disque.
+
+Le bouton **Analyser le disque** parcourt le volume de données interne. L’historique SQLite est conservé dans `~/Library/Application Support/Where The GBs/history.sqlite`.
+
+## Développement
+
+```sh
+swift build
+swift test
+```
+
+Les vérifications en ligne de commande ne lancent pas la fenêtre de l’application.

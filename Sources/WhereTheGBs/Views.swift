@@ -1,0 +1,461 @@
+import SwiftUI
+
+struct ContentView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            if model.scans.isEmpty && !model.isScanning {
+                emptyState
+            } else {
+                TabView {
+                    OccupiedSpaceView()
+                        .tabItem { Label("Espace occupé", systemImage: "internaldrive") }
+                    EvolutionView()
+                        .tabItem { Label("Évolution", systemImage: "arrow.up.arrow.down") }
+                    HistoryView()
+                        .tabItem { Label("Historique", systemImage: "clock.arrow.circlepath") }
+                }
+                .padding(.top, 8)
+            }
+        }
+        .frame(minWidth: 980, minHeight: 680)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .task { await model.start() }
+        .onChange(of: model.selectedScanID) { _, _ in
+            Task { await model.reloadSelection() }
+        }
+        .onChange(of: model.comparisonScanID) { _, _ in
+            Task { await model.reloadSelection() }
+        }
+        .alert("Where The GBs?", isPresented: Binding(
+            get: { model.errorMessage != nil },
+            set: { if !$0 { model.errorMessage = nil } }
+        )) {
+            Button("OK") { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "Une erreur est survenue.")
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Where The GBs?")
+                    .font(.title2.weight(.semibold))
+                if let scan = model.selectedScan {
+                    Text("\(scan.volumeName) · \(ByteCount.string(scan.freeSpace)) disponibles sur \(ByteCount.string(scan.totalCapacity))")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Comprendre où passe l’espace de ton Mac")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer()
+
+            if !model.fullDiskAccessLikelyGranted {
+                Button("Accès complet au disque") {
+                    model.openFullDiskAccessSettings()
+                }
+                .help("Ouvre les réglages macOS. L’autorisation doit être accordée manuellement.")
+            }
+
+            if model.isScanning {
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("\(model.progress.itemCount.formatted()) éléments · \(ByteCount.string(model.progress.bytesSeen))")
+                        .font(.caption.monospacedDigit())
+                    Text(model.progress.currentPath)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 300)
+                }
+                ProgressView()
+                    .controlSize(.small)
+                Button("Annuler", role: .cancel) { model.cancelScan() }
+            } else {
+                Button("Analyser le disque", systemImage: "magnifyingglass") {
+                    model.startScan()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut("r", modifiers: [.command])
+            }
+        }
+        .padding(18)
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("Aucune analyse", systemImage: "internaldrive")
+        } description: {
+            Text("Lance une première analyse manuelle. Elle servira de référence pour mesurer les prochaines variations.")
+        } actions: {
+            Button("Analyser le disque") { model.startScan() }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+struct OccupiedSpaceView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        HSplitView {
+            VStack(spacing: 0) {
+                scanPicker
+                Divider()
+                List(model.rootEntries) { entry in
+                    EntryDisclosureRow(entry: entry)
+                }
+                .listStyle(.inset)
+            }
+            .frame(minWidth: 580)
+
+            InspectorView(entry: model.selectedEntry)
+                .frame(minWidth: 280, idealWidth: 330, maxWidth: 420)
+        }
+    }
+
+    private var scanPicker: some View {
+        HStack {
+            Text("Relevé")
+                .foregroundStyle(.secondary)
+            Picker("Relevé", selection: $model.selectedScanID) {
+                Text("Sélectionner").tag(UUID?.none)
+                ForEach(model.scans.filter { $0.status == .completed }) { scan in
+                    Text(scan.startedAt.formatted(date: .abbreviated, time: .shortened))
+                        .tag(Optional(scan.id))
+                }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 280)
+            Spacer()
+            if let scan = model.selectedScan, scan.errorCount > 0 {
+                Label("\(scan.errorCount.formatted()) accès refusés", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .help("Le relevé est partiel pour ces emplacements.")
+            }
+            Text("Taille sur le disque")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+}
+
+struct EntryDisclosureRow: View {
+    @EnvironmentObject private var model: AppModel
+    let entry: StorageEntry
+    @State private var isExpanded = false
+    @State private var children: [StorageEntry] = []
+    @State private var isLoading = false
+
+    var body: some View {
+        if entry.isDirectory {
+            DisclosureGroup(isExpanded: $isExpanded) {
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .padding(.leading, 28)
+                } else {
+                    ForEach(children) { child in
+                        EntryDisclosureRow(entry: child)
+                    }
+                }
+            } label: {
+                EntryRow(entry: entry)
+            }
+            .onChange(of: isExpanded) { _, expanded in
+                guard expanded, children.isEmpty else { return }
+                Task { await loadChildren() }
+            }
+        } else {
+            EntryRow(entry: entry)
+        }
+    }
+
+    private func loadChildren() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            children = try await model.loadChildren(of: entry)
+        } catch {
+            model.errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct EntryRow: View {
+    @EnvironmentObject private var model: AppModel
+    let entry: StorageEntry
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: entry.kind.symbolName)
+                .foregroundStyle(entry.isDirectory ? Color.accentColor : Color.secondary)
+                .frame(width: 18)
+            Text(entry.name.isEmpty ? entry.path : entry.name)
+                .lineLimit(1)
+            if entry.readError != nil {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .help(entry.readError ?? "Élément partiellement inaccessible")
+            }
+            Spacer()
+            if let delta = entry.delta, delta != 0 {
+                Text(ByteCount.signedString(delta))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(delta > 0 ? .orange : .green)
+            }
+            Text(ByteCount.string(entry.allocatedSize))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 90, alignment: .trailing)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { model.selectedEntry = entry }
+        .contextMenu {
+            Button("Afficher dans le Finder") { model.reveal(entry.path) }
+        }
+    }
+}
+
+struct InspectorView: View {
+    @EnvironmentObject private var model: AppModel
+    let entry: StorageEntry?
+
+    var body: some View {
+        if let entry {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Label(entry.name.isEmpty ? entry.path : entry.name, systemImage: entry.kind.symbolName)
+                        .font(.title3.weight(.semibold))
+                        .textSelection(.enabled)
+
+                    detail("Taille sur le disque", ByteCount.string(entry.allocatedSize))
+                    detail("Taille logique", ByteCount.string(entry.logicalSize))
+                    if let delta = entry.delta {
+                        detail("Évolution", ByteCount.signedString(delta))
+                    }
+                    if let date = entry.modificationDate {
+                        detail("Modifié", date.formatted(date: .abbreviated, time: .shortened))
+                    }
+
+                    Divider()
+                    Text("Emplacement")
+                        .font(.headline)
+                    Text(entry.path)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+
+                    if let explanation = KnownLocations.explanation(for: entry.path) {
+                        Divider()
+                        Text(explanation.title)
+                            .font(.headline)
+                        Text(explanation.purpose)
+                        Text("En cas de suppression")
+                            .font(.subheadline.weight(.semibold))
+                        Text(explanation.deletionImpact)
+                        Text(explanation.confidence)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Divider()
+                        Text("Élément non documenté")
+                            .font(.headline)
+                        Text("Where The GBs? connaît sa taille et son emplacement, mais ne peut pas encore expliquer son rôle avec certitude.")
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Button("Afficher dans le Finder", systemImage: "folder") {
+                        model.reveal(entry.path)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            ContentUnavailableView(
+                "Aucune sélection",
+                systemImage: "sidebar.right",
+                description: Text("Sélectionne un dossier ou un fichier pour afficher ses détails.")
+            )
+        }
+    }
+
+    private func detail(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).monospacedDigit()
+        }
+    }
+}
+
+struct EvolutionView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            comparisonPickers
+            if let current = model.selectedScan, let previous = model.comparisonScan {
+                HStack(spacing: 8) {
+                    Image(systemName: "internaldrive")
+                    Text("Variation de l’espace libre :")
+                    Text(ByteCount.signedString(current.freeSpace - previous.freeSpace))
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                    Text("entre les deux relevés")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .font(.callout)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+            }
+            Divider()
+            if model.comparisonScanID == nil {
+                ContentUnavailableView(
+                    "Deux analyses nécessaires",
+                    systemImage: "arrow.triangle.2.circlepath",
+                    description: Text("Lance une nouvelle analyse pour voir ce qui a grossi ou diminué.")
+                )
+            } else if model.changes.isEmpty {
+                ContentUnavailableView(
+                    "Aucune variation mesurée",
+                    systemImage: "equal.circle",
+                    description: Text("Les éléments mesurés ont la même taille dans ces deux relevés.")
+                )
+            } else {
+                List(model.changes) { change in
+                    HStack(spacing: 10) {
+                        Image(systemName: change.kind.symbolName)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(change.name).lineLimit(1)
+                            Text(change.path)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Text(ByteCount.signedString(change.delta))
+                            .font(.body.monospacedDigit().weight(.medium))
+                            .foregroundStyle(change.delta > 0 ? .orange : .green)
+                            .frame(width: 110, alignment: .trailing)
+                    }
+                    .contextMenu {
+                        Button("Afficher dans le Finder") { model.reveal(change.path) }
+                    }
+                }
+                .listStyle(.inset)
+            }
+        }
+    }
+
+    private var comparisonPickers: some View {
+        HStack(spacing: 14) {
+            Text("Comparer")
+            Picker("Analyse récente", selection: $model.selectedScanID) {
+                ForEach(model.scans.filter { $0.status == .completed }) { scan in
+                    Text(scan.startedAt.formatted(date: .abbreviated, time: .shortened))
+                        .tag(Optional(scan.id))
+                }
+            }
+            .labelsHidden()
+            Text("avec")
+                .foregroundStyle(.secondary)
+            Picker("Analyse précédente", selection: $model.comparisonScanID) {
+                Text("Choisir").tag(UUID?.none)
+                ForEach(model.scans.filter { $0.status == .completed && $0.id != model.selectedScanID }) { scan in
+                    Text(scan.startedAt.formatted(date: .abbreviated, time: .shortened))
+                        .tag(Optional(scan.id))
+                }
+            }
+            .labelsHidden()
+            Spacer()
+            Text("Les 500 variations les plus importantes")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+}
+
+struct HistoryView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var showsDeleteConfirmation = false
+
+    var body: some View {
+        List(model.scans, selection: $model.selectedScanID) { scan in
+            HStack(spacing: 12) {
+                Image(systemName: statusSymbol(scan.status))
+                    .foregroundStyle(statusColor(scan.status))
+                    .frame(width: 20)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(scan.startedAt.formatted(date: .complete, time: .shortened))
+                    Text("\(scan.itemCount.formatted()) éléments · \(scan.errorCount.formatted()) erreurs de lecture")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(ByteCount.string(scan.freeSpace) + " libres")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .tag(scan.id)
+        }
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Text("Les relevés stockent uniquement les chemins, tailles et dates.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Supprimer le relevé", role: .destructive) {
+                    showsDeleteConfirmation = true
+                }
+                .disabled(model.selectedScanID == nil || model.isScanning)
+            }
+            .padding(12)
+            .background(.bar)
+        }
+        .confirmationDialog(
+            "Supprimer ce relevé ?",
+            isPresented: $showsDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Supprimer définitivement", role: .destructive) {
+                Task { await model.deleteSelectedScan() }
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Les chemins, tailles et dates de ce relevé seront supprimés de l’historique. Les fichiers du Mac ne seront pas modifiés.")
+        }
+    }
+
+    private func statusSymbol(_ status: ScanRecord.Status) -> String {
+        switch status {
+        case .completed: "checkmark.circle.fill"
+        case .running: "clock.fill"
+        case .cancelled: "xmark.circle.fill"
+        case .failed: "exclamationmark.triangle.fill"
+        }
+    }
+
+    private func statusColor(_ status: ScanRecord.Status) -> Color {
+        switch status {
+        case .completed: .green
+        case .running: .blue
+        case .cancelled: .secondary
+        case .failed: .red
+        }
+    }
+}

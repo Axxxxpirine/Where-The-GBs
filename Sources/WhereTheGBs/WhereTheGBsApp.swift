@@ -1,0 +1,23 @@
+import SwiftUI
+
+@main
+struct WhereTheGBsApp: App {
+    @StateObject private var model = AppModel()
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .environmentObject(model)
+        }
+        .defaultSize(width: 1120, height: 760)
+        .commands {
+            CommandGroup(after: .newItem) {
+                Button("Analyser le disque") {
+                    model.startScan()
+                }
+                .keyboardShortcut("r", modifiers: [.command])
+                .disabled(model.isScanning)
+            }
+        }
+    }
+}
