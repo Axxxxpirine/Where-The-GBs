@@ -161,7 +161,7 @@ final class AppModel: ObservableObject {
                 scanID: entry.scanID,
                 path: entry.path + "/.wherethegbs-grouped-small-files",
                 parentPath: entry.path,
-                name: "Fichiers de moins de 8 Mo regroupés",
+                name: "Petits éléments regroupés",
                 kind: .aggregate,
                 logicalSize: groupedLogical,
                 allocatedSize: groupedAllocated,

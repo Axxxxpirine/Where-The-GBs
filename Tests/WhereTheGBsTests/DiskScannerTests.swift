@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import WhereTheGBs
@@ -29,6 +30,7 @@ final class DiskScannerTests: XCTestCase {
         XCTAssertEqual(children.map(\.name), ["Nested"])
         let nestedEntry = try XCTUnwrap(children.first)
         XCTAssertGreaterThanOrEqual(nestedEntry.logicalSize, 4_096)
+        XCTAssertEqual(children.reduce(Int64(0)) { $0 + $1.allocatedSize }, rootEntry.allocatedSize)
     }
 
     func testComparisonFindsGrowth() async throws {
@@ -107,6 +109,24 @@ final class DiskScannerTests: XCTestCase {
         XCTAssertTrue(try database.children(scanID: scanID, parentPath: rootEntry.path, comparedWith: nil).isEmpty)
     }
 
+    func testSmallDirectoriesAreCountedWithoutBeingStoredIndividually() async throws {
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WhereTheGBsTests-\(UUID().uuidString)", isDirectory: true)
+        let root = temporary.appendingPathComponent("Root", isDirectory: true)
+        let nested = root.appendingPathComponent("Small/Nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 4_096).write(to: nested.appendingPathComponent("small.dat"))
+        defer { try? FileManager.default.removeItem(at: temporary) }
+
+        let database = try StorageDatabase(url: temporary.appendingPathComponent("test.sqlite"))
+        let scanner = DiskScanner(database: database)
+        let scanID = try await scanner.scan(rootURL: root) { _ in }
+        let rootEntry = try XCTUnwrap(database.children(scanID: scanID, parentPath: nil, comparedWith: nil).first)
+
+        XCTAssertGreaterThan(rootEntry.allocatedSize, 0)
+        XCTAssertTrue(try database.children(scanID: scanID, parentPath: rootEntry.path, comparedWith: nil).isEmpty)
+    }
+
     func testCloudProvidersCanBeSelectedIndividually() async throws {
         let temporary = FileManager.default.temporaryDirectory
             .appendingPathComponent("WhereTheGBsTests-\(UUID().uuidString)", isDirectory: true)
@@ -142,5 +162,31 @@ final class DiskScannerTests: XCTestCase {
             comparedWith: nil
         )
         XCTAssertEqual(cloudEntries.first(where: { $0.name == "ExcludedDrive" })?.kind, .excludedCloud)
+    }
+
+    func testUnreadableSiblingDoesNotAbsorbFollowingDirectorySizes() async throws {
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WhereTheGBsTests-\(UUID().uuidString)", isDirectory: true)
+        let root = temporary.appendingPathComponent("Root", isDirectory: true)
+        let unreadable = root.appendingPathComponent("A-unreadable", isDirectory: true)
+        let readable = root.appendingPathComponent("B-readable", isDirectory: true)
+        try FileManager.default.createDirectory(at: unreadable, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: readable, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 16_384).write(to: unreadable.appendingPathComponent("hidden.dat"))
+        try Data(repeating: 2, count: 32_768).write(to: readable.appendingPathComponent("visible.dat"))
+        chmod(unreadable.path, 0)
+        defer {
+            chmod(unreadable.path, S_IRWXU)
+            try? FileManager.default.removeItem(at: temporary)
+        }
+
+        let database = try StorageDatabase(url: temporary.appendingPathComponent("test.sqlite"))
+        let scanner = DiskScanner(database: database, minimumRecordedFileSize: 0)
+        let scanID = try await scanner.scan(rootURL: root) { _ in }
+        let rootEntry = try XCTUnwrap(database.children(scanID: scanID, parentPath: nil, comparedWith: nil).first)
+        let children = try database.children(scanID: scanID, parentPath: rootEntry.path, comparedWith: nil)
+        let readableEntry = try XCTUnwrap(children.first { $0.name == "B-readable" })
+        XCTAssertGreaterThan(readableEntry.allocatedSize, 0)
+        XCTAssertEqual(children.reduce(Int64(0)) { $0 + $1.allocatedSize }, rootEntry.allocatedSize)
     }
 }

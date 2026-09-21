@@ -150,6 +150,24 @@ struct OccupiedSpaceView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
+                if model.selectedScan != nil && model.compatibleComparisonScans.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Point de référence enregistré")
+                                .font(.subheadline.weight(.semibold))
+                            Text("Explore les dossiers volumineux maintenant, puis relance la même analyse après avoir perdu de l’espace pour identifier précisément ce qui a changé.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Color.green.opacity(0.08))
+                    Divider()
+                }
                 scanPicker
                 Divider()
                 List(model.rootEntries) { entry in
@@ -197,7 +215,7 @@ struct OccupiedSpaceView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .overlay(alignment: .bottomTrailing) {
-            Text("Les fichiers < 8 Mo sont regroupés par dossier")
+            Text("Les éléments < 8 Mo sont regroupés par dossier")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .padding(.trailing, 16)
@@ -316,9 +334,9 @@ struct InspectorView: View {
 
                     if entry.kind == .aggregate {
                         Divider()
-                        Text("Fichiers regroupés")
+                        Text("Petits éléments regroupés")
                             .font(.headline)
-                        Text("Cette ligne additionne les petits fichiers directement contenus dans ce dossier. Ils sont comptés dans la taille, mais ne sont pas enregistrés individuellement dans l’historique afin de garder les analyses rapides et compactes.")
+                        Text("Cette ligne additionne les petits fichiers et dossiers directement contenus ici. Ils sont comptés dans la taille, mais ne sont pas enregistrés individuellement dans l’historique afin de garder les analyses rapides et compactes.")
                             .foregroundStyle(.secondary)
                     } else if entry.kind == .excludedCloud {
                         Divider()
@@ -399,9 +417,9 @@ struct EvolutionView: View {
             Divider()
             if model.comparisonScanID == nil {
                 ContentUnavailableView(
-                    "Deux analyses nécessaires",
+                    "Point de référence prêt",
                     systemImage: "arrow.triangle.2.circlepath",
-                    description: Text("Lance une nouvelle analyse pour voir ce qui a grossi ou diminué.")
+                    description: Text("Continue à utiliser ton Mac. Quand l’espace disponible change, relance une analyse avec la même sélection de clouds : les dossiers et fichiers qui ont grossi apparaîtront ici.")
                 )
             } else if model.changes.isEmpty {
                 ContentUnavailableView(

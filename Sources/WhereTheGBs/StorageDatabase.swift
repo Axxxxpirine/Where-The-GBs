@@ -225,7 +225,8 @@ final class StorageDatabase: @unchecked Sendable {
             item_count INTEGER NOT NULL DEFAULT 0,
             error_count INTEGER NOT NULL DEFAULT 0,
             excluded_cloud_count INTEGER NOT NULL DEFAULT 0,
-            included_cloud_providers TEXT NOT NULL DEFAULT ''
+            included_cloud_providers TEXT NOT NULL DEFAULT '',
+            engine_version INTEGER NOT NULL DEFAULT 1
         );
 
         CREATE TABLE IF NOT EXISTS entries (
@@ -252,6 +253,9 @@ final class StorageDatabase: @unchecked Sendable {
         if try !hasColumn("included_cloud_providers", in: "scans", database: database) {
             try execute(database, "ALTER TABLE scans ADD COLUMN included_cloud_providers TEXT NOT NULL DEFAULT '';")
         }
+        if try !hasColumn("engine_version", in: "scans", database: database) {
+            try execute(database, "ALTER TABLE scans ADD COLUMN engine_version INTEGER NOT NULL DEFAULT 1;")
+        }
     }
 
     private static func hasColumn(_ column: String, in table: String, database: OpaquePointer?) throws -> Bool {
@@ -264,7 +268,7 @@ final class StorageDatabase: @unchecked Sendable {
     }
 
     private static func removeIncompleteScans(_ database: OpaquePointer?) throws {
-        try execute(database, "DELETE FROM scans WHERE status != 'completed';")
+        try execute(database, "DELETE FROM scans WHERE status != 'completed' OR engine_version < 2;")
         guard sqlite3_changes(database) > 0 else { return }
         try execute(database, "PRAGMA wal_checkpoint(TRUNCATE);")
         try execute(database, "VACUUM;")
@@ -350,8 +354,8 @@ final class ScanWriter {
         INSERT INTO scans(
             id, started_at, finished_at, root_path, volume_name, total_capacity,
             free_space, status, item_count, error_count, excluded_cloud_count,
-            included_cloud_providers
-        ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 0, 0, 0, ?);
+            included_cloud_providers, engine_version
+        ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 0, 0, 0, ?, 2);
         """)
         defer { sqlite3_finalize(statement) }
         StorageDatabase.bind(scan.id.uuidString, to: statement, at: 1)

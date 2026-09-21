@@ -18,6 +18,8 @@ actor DiskScanner {
         let modificationDate: Date?
         let isPackage: Bool
         let isHidden: Bool
+        var readError: String?
+        var hasRecordedChild: Bool = false
         var logicalSize: Int64 = 0
         var allocatedSize: Int64 = 0
     }
@@ -92,6 +94,20 @@ actor DiskScanner {
                 let info = entry.fts_info
                 let path = String(cString: entry.fts_path)
 
+                if info != UInt16(FTS_DP),
+                   info != UInt16(FTS_DNR),
+                   info != UInt16(FTS_ERR),
+                   info != UInt16(FTS_NS) {
+                    // A missing post-order event must never leave a directory open:
+                    // otherwise the next sibling would be counted inside it.
+                    try finalizeDirectories(
+                        atOrDeeperThan: Int(entry.fts_level),
+                        directories: &directories,
+                        scanID: scanID,
+                        writer: writer
+                    )
+                }
+
                 switch info {
                 case UInt16(FTS_D):
                     itemCount += 1
@@ -117,6 +133,9 @@ actor DiskScanner {
                                 previousAllocatedSize: nil
                             )
                         )
+                        if !directories.isEmpty {
+                            directories[directories.count - 1].hasRecordedChild = true
+                        }
                         continue
                     }
                     let metadata = Self.metadata(from: entry.fts_statp)
@@ -129,7 +148,8 @@ actor DiskScanner {
                             level: Int(entry.fts_level),
                             modificationDate: metadata.modificationDate,
                             isPackage: Self.isPackage(path: path),
-                            isHidden: name.hasPrefix(".")
+                            isHidden: name.hasPrefix("."),
+                            readError: nil
                         )
                     )
 
@@ -137,28 +157,48 @@ actor DiskScanner {
                     try finalizeDirectory(path: path, directories: &directories, scanID: scanID, writer: writer)
 
                 case UInt16(FTS_DNR), UInt16(FTS_ERR), UInt16(FTS_NS):
-                    itemCount += 1
                     errorCount += 1
                     let message = entry.fts_errno == 0
                         ? "Métadonnées indisponibles"
                         : String(cString: strerror(entry.fts_errno))
-                    let name = Self.name(for: path, rootPath: rootURL.path, volumeName: record.volumeName)
-                    try writer.insert(
-                        StorageEntry(
-                            scanID: scanID,
-                            path: path,
-                            parentPath: entry.fts_level == 0 ? nil : Self.parentPath(of: path),
-                            name: name,
-                            kind: .directory,
-                            logicalSize: 0,
-                            allocatedSize: 0,
-                            modificationDate: nil,
-                            isPackage: Self.isPackage(path: path),
-                            isHidden: name.hasPrefix("."),
-                            readError: message,
-                            previousAllocatedSize: nil
-                        )
+                    try finalizeDirectories(
+                        deeperThan: Int(entry.fts_level),
+                        directories: &directories,
+                        scanID: scanID,
+                        writer: writer
                     )
+                    if directories.last?.path == path {
+                        directories[directories.count - 1].readError = message
+                        try finalizeDirectory(path: path, directories: &directories, scanID: scanID, writer: writer)
+                    } else {
+                        try finalizeDirectories(
+                            atOrDeeperThan: Int(entry.fts_level),
+                            directories: &directories,
+                            scanID: scanID,
+                            writer: writer
+                        )
+                        itemCount += 1
+                        let name = Self.name(for: path, rootPath: rootURL.path, volumeName: record.volumeName)
+                        try writer.insert(
+                            StorageEntry(
+                                scanID: scanID,
+                                path: path,
+                                parentPath: entry.fts_level == 0 ? nil : Self.parentPath(of: path),
+                                name: name,
+                                kind: .directory,
+                                logicalSize: 0,
+                                allocatedSize: 0,
+                                modificationDate: nil,
+                                isPackage: Self.isPackage(path: path),
+                                isHidden: name.hasPrefix("."),
+                                readError: message,
+                                previousAllocatedSize: nil
+                            )
+                        )
+                        if !directories.isEmpty {
+                            directories[directories.count - 1].hasRecordedChild = true
+                        }
+                    }
 
                 default:
                     itemCount += 1
@@ -187,6 +227,9 @@ actor DiskScanner {
                                 previousAllocatedSize: nil
                             )
                         )
+                        if !directories.isEmpty {
+                            directories[directories.count - 1].hasRecordedChild = true
+                        }
                     }
                 }
 
@@ -234,26 +277,58 @@ actor DiskScanner {
         guard let index = directories.lastIndex(where: { $0.path == path }) else { return }
         while directories.count > index {
             let directory = directories.removeLast()
-            try writer.insert(
-                StorageEntry(
-                    scanID: scanID,
-                    path: directory.path,
-                    parentPath: directory.parentPath,
-                    name: directory.name,
-                    kind: .directory,
-                    logicalSize: directory.logicalSize,
-                    allocatedSize: directory.allocatedSize,
-                    modificationDate: directory.modificationDate,
-                    isPackage: directory.isPackage,
-                    isHidden: directory.isHidden,
-                    readError: nil,
-                    previousAllocatedSize: nil
+            let shouldRecord = directory.parentPath == nil
+                || directory.readError != nil
+                || directory.hasRecordedChild
+                || directory.logicalSize >= minimumRecordedFileSize
+                || directory.allocatedSize >= minimumRecordedFileSize
+            if shouldRecord {
+                try writer.insert(
+                    StorageEntry(
+                        scanID: scanID,
+                        path: directory.path,
+                        parentPath: directory.parentPath,
+                        name: directory.name,
+                        kind: .directory,
+                        logicalSize: directory.logicalSize,
+                        allocatedSize: directory.allocatedSize,
+                        modificationDate: directory.modificationDate,
+                        isPackage: directory.isPackage,
+                        isHidden: directory.isHidden,
+                        readError: directory.readError,
+                        previousAllocatedSize: nil
+                    )
                 )
-            )
+            }
             if !directories.isEmpty {
                 directories[directories.count - 1].logicalSize += directory.logicalSize
                 directories[directories.count - 1].allocatedSize += directory.allocatedSize
+                if shouldRecord {
+                    directories[directories.count - 1].hasRecordedChild = true
+                }
             }
+        }
+    }
+
+    private func finalizeDirectories(
+        atOrDeeperThan level: Int,
+        directories: inout [PendingDirectory],
+        scanID: UUID,
+        writer: ScanWriter
+    ) throws {
+        while let directory = directories.last, directory.level >= level {
+            try finalizeDirectory(path: directory.path, directories: &directories, scanID: scanID, writer: writer)
+        }
+    }
+
+    private func finalizeDirectories(
+        deeperThan level: Int,
+        directories: inout [PendingDirectory],
+        scanID: UUID,
+        writer: ScanWriter
+    ) throws {
+        while let directory = directories.last, directory.level > level {
+            try finalizeDirectory(path: directory.path, directories: &directories, scanID: scanID, writer: writer)
         }
     }
 
