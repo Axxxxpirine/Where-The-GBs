@@ -11,6 +11,7 @@ final class AppModel: ObservableObject {
     @Published var changes: [StorageChange] = []
     @Published var selectedEntry: StorageEntry?
     @Published var isScanning = false
+    @Published var scanStartedAt: Date?
     @Published var progress = ScanProgress.idle
     @Published var errorMessage: String?
 
@@ -53,6 +54,7 @@ final class AppModel: ObservableObject {
     func startScan() {
         guard !isScanning, let scanner else { return }
         isScanning = true
+        scanStartedAt = Date()
         progress = .idle
         errorMessage = nil
         scanTask = Task { [self] in
@@ -70,6 +72,7 @@ final class AppModel: ObservableObject {
                 await refreshScans()
             }
             isScanning = false
+            scanStartedAt = nil
         }
     }
 
@@ -119,9 +122,41 @@ final class AppModel: ObservableObject {
     func loadChildren(of entry: StorageEntry) async throws -> [StorageEntry] {
         guard let database else { return [] }
         let comparisonScanID = self.comparisonScanID
-        return try await Task.detached {
+        var entries = try await Task.detached {
             try database.children(scanID: entry.scanID, parentPath: entry.path, comparedWith: comparisonScanID)
         }.value
+        guard entry.isDirectory else { return entries }
+
+        let representedLogical = entries.reduce(Int64(0)) { $0 + $1.logicalSize }
+        let representedAllocated = entries.reduce(Int64(0)) { $0 + $1.allocatedSize }
+        let groupedLogical = max(0, entry.logicalSize - representedLogical)
+        let groupedAllocated = max(0, entry.allocatedSize - representedAllocated)
+        guard groupedLogical > 0 || groupedAllocated > 0 else { return entries }
+
+        let previousRepresented = entries.reduce(Int64(0)) { partial, child in
+            partial + (child.previousAllocatedSize ?? 0)
+        }
+        let previousGrouped = entry.previousAllocatedSize.map { max(0, $0 - previousRepresented) }
+        entries.append(
+            StorageEntry(
+                scanID: entry.scanID,
+                path: entry.path + "/.wherethegbs-grouped-small-files",
+                parentPath: entry.path,
+                name: "Fichiers de moins de 8 Mo regroupés",
+                kind: .aggregate,
+                logicalSize: groupedLogical,
+                allocatedSize: groupedAllocated,
+                modificationDate: nil,
+                isPackage: false,
+                isHidden: false,
+                readError: nil,
+                previousAllocatedSize: previousGrouped
+            )
+        )
+        return entries.sorted {
+            if $0.allocatedSize == $1.allocatedSize { return $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            return $0.allocatedSize > $1.allocatedSize
+        }
     }
 
     func deleteSelectedScan() async {

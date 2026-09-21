@@ -25,6 +25,7 @@ struct StorageEntry: Identifiable, Hashable, Sendable {
         case directory
         case file
         case symbolicLink
+        case aggregate
         case other
 
         var symbolName: String {
@@ -32,6 +33,7 @@ struct StorageEntry: Identifiable, Hashable, Sendable {
             case .directory: "folder.fill"
             case .file: "doc.fill"
             case .symbolicLink: "link"
+            case .aggregate: "square.stack.3d.up.fill"
             case .other: "questionmark.square.dashed"
             }
         }

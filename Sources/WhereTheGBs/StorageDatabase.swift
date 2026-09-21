@@ -40,6 +40,7 @@ final class StorageDatabase: @unchecked Sendable {
         try queue.sync {
             try Self.configure(connection)
             try Self.migrate(connection)
+            try Self.removeIncompleteScans(connection)
         }
     }
 
@@ -238,6 +239,13 @@ final class StorageDatabase: @unchecked Sendable {
         CREATE INDEX IF NOT EXISTS entries_parent_idx
         ON entries(scan_id, parent_path, allocated_size DESC);
         """)
+    }
+
+    private static func removeIncompleteScans(_ database: OpaquePointer?) throws {
+        try execute(database, "DELETE FROM scans WHERE status != 'completed';")
+        guard sqlite3_changes(database) > 0 else { return }
+        try execute(database, "PRAGMA wal_checkpoint(TRUNCATE);")
+        try execute(database, "VACUUM;")
     }
 
     fileprivate static func execute(_ database: OpaquePointer?, _ sql: String) throws {

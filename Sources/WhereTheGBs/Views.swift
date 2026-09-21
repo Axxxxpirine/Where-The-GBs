@@ -65,7 +65,7 @@ struct ContentView: View {
 
             if model.isScanning {
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text("\(model.progress.itemCount.formatted()) éléments · \(ByteCount.string(model.progress.bytesSeen))")
+                    Text(progressSummary)
                         .font(.caption.monospacedDigit())
                     Text(model.progress.currentPath)
                         .font(.caption2)
@@ -85,6 +85,23 @@ struct ContentView: View {
             }
         }
         .padding(18)
+    }
+
+    private var progressSummary: String {
+        guard let start = model.scanStartedAt else {
+            return "\(model.progress.itemCount.formatted()) éléments · \(ByteCount.string(model.progress.bytesSeen))"
+        }
+        let elapsed = max(1, Int(Date().timeIntervalSince(start)))
+        let elapsedText: String
+        if elapsed >= 3_600 {
+            elapsedText = "\(elapsed / 3_600) h \((elapsed % 3_600) / 60) min"
+        } else if elapsed >= 60 {
+            elapsedText = "\(elapsed / 60) min \(elapsed % 60) s"
+        } else {
+            elapsedText = "\(elapsed) s"
+        }
+        let rate = model.progress.itemCount / elapsed
+        return "\(model.progress.itemCount.formatted()) éléments · \(ByteCount.string(model.progress.bytesSeen)) · \(elapsedText) · \(rate.formatted())/s"
     }
 
     private var emptyState: some View {
@@ -145,6 +162,13 @@ struct OccupiedSpaceView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        .overlay(alignment: .bottomTrailing) {
+            Text("Les fichiers < 8 Mo sont regroupés par dossier")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .padding(.trailing, 16)
+                .offset(y: 8)
+        }
     }
 }
 
@@ -220,7 +244,9 @@ struct EntryRow: View {
         .contentShape(Rectangle())
         .onTapGesture { model.selectedEntry = entry }
         .contextMenu {
-            Button("Afficher dans le Finder") { model.reveal(entry.path) }
+            if entry.kind != .aggregate {
+                Button("Afficher dans le Finder") { model.reveal(entry.path) }
+            }
         }
     }
 }
@@ -254,7 +280,13 @@ struct InspectorView: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
 
-                    if let explanation = KnownLocations.explanation(for: entry.path) {
+                    if entry.kind == .aggregate {
+                        Divider()
+                        Text("Fichiers regroupés")
+                            .font(.headline)
+                        Text("Cette ligne additionne les petits fichiers directement contenus dans ce dossier. Ils sont comptés dans la taille, mais ne sont pas enregistrés individuellement dans l’historique afin de garder les analyses rapides et compactes.")
+                            .foregroundStyle(.secondary)
+                    } else if let explanation = KnownLocations.explanation(for: entry.path) {
                         Divider()
                         Text(explanation.title)
                             .font(.headline)
@@ -273,8 +305,10 @@ struct InspectorView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    Button("Afficher dans le Finder", systemImage: "folder") {
-                        model.reveal(entry.path)
+                    if entry.kind != .aggregate {
+                        Button("Afficher dans le Finder", systemImage: "folder") {
+                            model.reveal(entry.path)
+                        }
                     }
                 }
                 .padding(20)

@@ -2,6 +2,8 @@ import Darwin
 import Foundation
 
 actor DiskScanner {
+    static let defaultMinimumRecordedFileSize: Int64 = 8 * 1_024 * 1_024
+
     private struct PendingDirectory {
         let path: String
         let parentPath: String?
@@ -22,27 +24,25 @@ actor DiskScanner {
     }
 
     private let database: StorageDatabase
-    private let fileManager: FileManager
+    private let minimumRecordedFileSize: Int64
 
-    init(database: StorageDatabase, fileManager: FileManager = .default) {
+    init(
+        database: StorageDatabase,
+        minimumRecordedFileSize: Int64 = DiskScanner.defaultMinimumRecordedFileSize
+    ) {
         self.database = database
-        self.fileManager = fileManager
+        self.minimumRecordedFileSize = minimumRecordedFileSize
     }
 
     func scan(
         rootURL requestedRootURL: URL = DiskScanner.defaultRootURL,
         progress: @escaping @Sendable (ScanProgress) -> Void
     ) throws -> UUID {
-        // FileManager can canonicalize /var to /private/var while enumerating.
-        // Keeping one canonical form makes parent/child relationships reliable.
         let rootURL = Self.canonicalURL(for: requestedRootURL)
         let rootValues = try rootURL.resourceValues(forKeys: [
             .volumeNameKey,
             .volumeTotalCapacityKey,
-            .volumeAvailableCapacityForImportantUsageKey,
-            .volumeIdentifierKey,
-            .contentModificationDateKey,
-            .isHiddenKey
+            .volumeAvailableCapacityForImportantUsageKey
         ])
         let scanID = UUID()
         let record = ScanRecord(
@@ -60,136 +60,106 @@ actor DiskScanner {
         let writer = try database.createWriter()
         try writer.begin(record)
 
+        var pathPointers: [UnsafeMutablePointer<CChar>?] = [strdup(rootURL.path), nil]
+        defer { free(pathPointers[0]) }
+        guard let stream = fts_open(&pathPointers, FTS_PHYSICAL | FTS_XDEV | FTS_NOCHDIR, nil) else {
+            writer.rollback()
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        defer { fts_close(stream) }
+
+        var directories: [PendingDirectory] = []
         var itemCount = 0
-        var visitedCount = 0
+        var eventCount = 0
         var errorCount = 0
         var bytesSeen: Int64 = 0
-        let rootVolumeID = rootValues.volumeIdentifier.map { String(describing: $0) }
-        var stack: [PendingDirectory] = [
-            PendingDirectory(
-                path: rootURL.path,
-                parentPath: nil,
-                name: rootValues.volumeName ?? rootURL.lastPathComponent,
-                level: 0,
-                modificationDate: rootValues.contentModificationDate,
-                isPackage: false,
-                isHidden: rootValues.isHidden ?? false
-            )
-        ]
-
-        let keys: [URLResourceKey] = [
-            .isDirectoryKey,
-            .isRegularFileKey,
-            .isSymbolicLinkKey,
-            .isPackageKey,
-            .isHiddenKey,
-            .fileSizeKey,
-            .fileAllocatedSizeKey,
-            .totalFileAllocatedSizeKey,
-            .contentModificationDateKey,
-            .volumeIdentifierKey
-        ]
-
-        var reportedErrors: [String: String] = [:]
-        guard let enumerator = fileManager.enumerator(
-            at: rootURL,
-            includingPropertiesForKeys: keys,
-            options: [],
-            errorHandler: { url, error in
-                reportedErrors[url.path] = error.localizedDescription
-                errorCount += 1
-                return true
-            }
-        ) else {
-            writer.rollback()
-            throw CocoaError(.fileReadUnknown)
-        }
 
         do {
-            while let item = enumerator.nextObject() as? URL {
+            while let pointer = fts_read(stream) {
                 try Task.checkCancellation()
-                visitedCount += 1
-                let level = enumerator.level
-                try finalizeDirectories(
-                    throughLevel: level,
-                    stack: &stack,
-                    scanID: scanID,
-                    writer: writer,
-                    itemCount: &itemCount
-                )
+                eventCount += 1
+                let entry = pointer.pointee
+                let info = entry.fts_info
+                let path = String(cString: entry.fts_path)
 
-                do {
-                    let values = try item.resourceValues(forKeys: Set(keys))
-                    let kind: StorageEntry.Kind
-                    if values.isDirectory == true {
-                        kind = .directory
-                    } else if values.isSymbolicLink == true {
-                        kind = .symbolicLink
-                    } else if values.isRegularFile == true {
-                        kind = .file
-                    } else {
-                        kind = .other
+                switch info {
+                case UInt16(FTS_D):
+                    itemCount += 1
+                    let metadata = Self.metadata(from: entry.fts_statp)
+                    let name = Self.name(for: path, rootPath: rootURL.path, volumeName: record.volumeName)
+                    directories.append(
+                        PendingDirectory(
+                            path: path,
+                            parentPath: entry.fts_level == 0 ? nil : Self.parentPath(of: path),
+                            name: name,
+                            level: Int(entry.fts_level),
+                            modificationDate: metadata.modificationDate,
+                            isPackage: Self.isPackage(path: path),
+                            isHidden: name.hasPrefix(".")
+                        )
+                    )
+
+                case UInt16(FTS_DP):
+                    try finalizeDirectory(path: path, directories: &directories, scanID: scanID, writer: writer)
+
+                case UInt16(FTS_DNR), UInt16(FTS_ERR), UInt16(FTS_NS):
+                    itemCount += 1
+                    errorCount += 1
+                    let message = entry.fts_errno == 0
+                        ? "Métadonnées indisponibles"
+                        : String(cString: strerror(entry.fts_errno))
+                    let name = Self.name(for: path, rootPath: rootURL.path, volumeName: record.volumeName)
+                    try writer.insert(
+                        StorageEntry(
+                            scanID: scanID,
+                            path: path,
+                            parentPath: entry.fts_level == 0 ? nil : Self.parentPath(of: path),
+                            name: name,
+                            kind: .directory,
+                            logicalSize: 0,
+                            allocatedSize: 0,
+                            modificationDate: nil,
+                            isPackage: Self.isPackage(path: path),
+                            isHidden: name.hasPrefix("."),
+                            readError: message,
+                            previousAllocatedSize: nil
+                        )
+                    )
+
+                default:
+                    itemCount += 1
+                    let metadata = Self.metadata(from: entry.fts_statp)
+                    bytesSeen += metadata.allocatedSize
+                    if !directories.isEmpty {
+                        directories[directories.count - 1].logicalSize += metadata.logicalSize
+                        directories[directories.count - 1].allocatedSize += metadata.allocatedSize
                     }
 
-                    if kind == .directory {
-                        let itemVolumeID = values.volumeIdentifier.map { String(describing: $0) }
-                        if let rootVolumeID, let itemVolumeID, itemVolumeID != rootVolumeID {
-                            enumerator.skipDescendants()
-                            continue
-                        }
-                        if item.path == rootURL.appendingPathComponent("Volumes").path {
-                            enumerator.skipDescendants()
-                            continue
-                        }
-                        stack.append(
-                            PendingDirectory(
-                                path: item.path,
-                                parentPath: item.deletingLastPathComponent().path,
-                                name: item.lastPathComponent,
-                                level: level,
-                                modificationDate: values.contentModificationDate,
-                                isPackage: values.isPackage ?? false,
-                                isHidden: values.isHidden ?? false
-                            )
-                        )
-                    } else {
-                        let logical = Int64(values.fileSize ?? 0)
-                        let allocated = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? values.fileSize ?? 0)
+                    if metadata.logicalSize >= minimumRecordedFileSize || metadata.allocatedSize >= minimumRecordedFileSize {
+                        let name = Self.name(for: path, rootPath: rootURL.path, volumeName: record.volumeName)
                         try writer.insert(
                             StorageEntry(
                                 scanID: scanID,
-                                path: item.path,
-                                parentPath: item.deletingLastPathComponent().path,
-                                name: item.lastPathComponent,
-                                kind: kind,
-                                logicalSize: logical,
-                                allocatedSize: allocated,
-                                modificationDate: values.contentModificationDate,
-                                isPackage: values.isPackage ?? false,
-                                isHidden: values.isHidden ?? false,
-                                readError: reportedErrors.removeValue(forKey: item.path),
+                                path: path,
+                                parentPath: Self.parentPath(of: path),
+                                name: name,
+                                kind: Self.kind(for: info),
+                                logicalSize: metadata.logicalSize,
+                                allocatedSize: metadata.allocatedSize,
+                                modificationDate: metadata.modificationDate,
+                                isPackage: false,
+                                isHidden: name.hasPrefix("."),
+                                readError: nil,
                                 previousAllocatedSize: nil
                             )
                         )
-                        itemCount += 1
-                        bytesSeen += allocated
-                        if !stack.isEmpty {
-                            stack[stack.count - 1].logicalSize += logical
-                            stack[stack.count - 1].allocatedSize += allocated
-                        }
-                    }
-                } catch {
-                    errorCount += 1
-                    reportedErrors[item.path] = error.localizedDescription
-                    if item.hasDirectoryPath {
-                        enumerator.skipDescendants()
                     }
                 }
 
-                if visitedCount.isMultiple(of: 250) {
+                if eventCount.isMultiple(of: 2_000) {
                     progress(
                         ScanProgress(
-                            currentPath: item.path,
+                            currentPath: path,
                             itemCount: itemCount,
                             bytesSeen: bytesSeen,
                             errorCount: errorCount
@@ -198,25 +168,16 @@ actor DiskScanner {
                 }
             }
 
-            try finalizeDirectories(
-                throughLevel: Int.min,
-                stack: &stack,
-                scanID: scanID,
-                writer: writer,
-                itemCount: &itemCount
-            )
+            while let directory = directories.last {
+                try finalizeDirectory(path: directory.path, directories: &directories, scanID: scanID, writer: writer)
+            }
             try writer.finish(scanID: scanID, status: .completed, itemCount: itemCount, errorCount: errorCount)
             progress(ScanProgress(currentPath: rootURL.path, itemCount: itemCount, bytesSeen: bytesSeen, errorCount: errorCount))
             return scanID
         } catch is CancellationError {
-            try? finalizeDirectories(
-                throughLevel: Int.min,
-                stack: &stack,
-                scanID: scanID,
-                writer: writer,
-                itemCount: &itemCount
-            )
-            try writer.finish(scanID: scanID, status: .cancelled, itemCount: itemCount, errorCount: errorCount)
+            // A partial snapshot cannot be compared reliably and used to consume
+            // several gigabytes. The open transaction makes cancellation cheap.
+            writer.rollback()
             throw CancellationError()
         } catch {
             writer.rollback()
@@ -224,23 +185,15 @@ actor DiskScanner {
         }
     }
 
-    private static func canonicalURL(for url: URL) -> URL {
-        guard let resolvedPath = realpath(url.path, nil) else {
-            return url.standardizedFileURL
-        }
-        defer { free(resolvedPath) }
-        return URL(fileURLWithPath: String(cString: resolvedPath), isDirectory: true)
-    }
-
-    private func finalizeDirectories(
-        throughLevel nextLevel: Int,
-        stack: inout [PendingDirectory],
+    private func finalizeDirectory(
+        path: String,
+        directories: inout [PendingDirectory],
         scanID: UUID,
-        writer: ScanWriter,
-        itemCount: inout Int
+        writer: ScanWriter
     ) throws {
-        while let directory = stack.last, directory.level >= nextLevel {
-            _ = stack.removeLast()
+        guard let index = directories.lastIndex(where: { $0.path == path }) else { return }
+        while directories.count > index {
+            let directory = directories.removeLast()
             try writer.insert(
                 StorageEntry(
                     scanID: scanID,
@@ -257,11 +210,55 @@ actor DiskScanner {
                     previousAllocatedSize: nil
                 )
             )
-            itemCount += 1
-            if !stack.isEmpty {
-                stack[stack.count - 1].logicalSize += directory.logicalSize
-                stack[stack.count - 1].allocatedSize += directory.allocatedSize
+            if !directories.isEmpty {
+                directories[directories.count - 1].logicalSize += directory.logicalSize
+                directories[directories.count - 1].allocatedSize += directory.allocatedSize
             }
         }
+    }
+
+    private static func canonicalURL(for url: URL) -> URL {
+        guard let resolvedPath = realpath(url.path, nil) else {
+            return url.standardizedFileURL
+        }
+        defer { free(resolvedPath) }
+        return URL(fileURLWithPath: String(cString: resolvedPath), isDirectory: true)
+    }
+
+    private static func parentPath(of path: String) -> String {
+        (path as NSString).deletingLastPathComponent
+    }
+
+    private static func name(for path: String, rootPath: String, volumeName: String) -> String {
+        path == rootPath ? volumeName : (path as NSString).lastPathComponent
+    }
+
+    private static func isPackage(path: String) -> Bool {
+        let packageExtensions: Set<String> = [
+            "app", "bundle", "framework", "plugin", "appex", "photoslibrary", "xcodeproj", "xcworkspace"
+        ]
+        return packageExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    private static func kind(for info: UInt16) -> StorageEntry.Kind {
+        switch info {
+        case UInt16(FTS_SL), UInt16(FTS_SLNONE): .symbolicLink
+        case UInt16(FTS_F): .file
+        default: .other
+        }
+    }
+
+    private static func metadata(from statPointer: UnsafeMutablePointer<stat>?) -> (
+        logicalSize: Int64,
+        allocatedSize: Int64,
+        modificationDate: Date?
+    ) {
+        guard let statPointer else { return (0, 0, nil) }
+        let value = statPointer.pointee
+        let logicalSize = max(0, Int64(value.st_size))
+        let allocatedSize = max(0, Int64(value.st_blocks) * 512)
+        let seconds = TimeInterval(value.st_mtimespec.tv_sec)
+        let nanoseconds = TimeInterval(value.st_mtimespec.tv_nsec) / 1_000_000_000
+        return (logicalSize, allocatedSize, Date(timeIntervalSince1970: seconds + nanoseconds))
     }
 }
