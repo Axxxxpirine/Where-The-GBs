@@ -55,13 +55,18 @@ final class AppModel: ObservableObject {
     }
 
     var fullDiskAccessLikelyGranted: Bool {
-        let protectedPath = NSHomeDirectory() + "/Library/Application Support/com.apple.TCC"
-        do {
-            _ = try FileManager.default.contentsOfDirectory(atPath: protectedPath)
-            return true
-        } catch {
-            return false
+        let home = NSHomeDirectory()
+        let protectedPaths = [
+            home + "/Library/Messages",
+            home + "/Library/Mail",
+            home + "/Library/Safari"
+        ]
+        for path in protectedPaths where FileManager.default.fileExists(atPath: path) {
+            if (try? FileManager.default.contentsOfDirectory(atPath: path)) != nil {
+                return true
+            }
         }
+        return false
     }
 
     func start() async {

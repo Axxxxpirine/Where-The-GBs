@@ -23,6 +23,7 @@ Le bouton **Analyser le disque** parcourt le volume de données interne. L’his
 
 Un relevé effectué sans accès complet au disque reste signalé comme incomplet. L’application guide alors vers les réglages macOS et empêche une nouvelle analyse tant que l’autorisation n’est pas active.
 Les relevés partiels et les relevés réalisés avec accès complet ne sont jamais comparés entre eux.
+L’état de l’autorisation est estimé en vérifiant l’accès à des dossiers utilisateur réellement protégés que le scanner doit parcourir ; la base interne de confidentialité de macOS n’est pas utilisée comme indicateur.
 
 Le scanner utilise un parcours physique du système de fichiers : il ne suit ni les liens symboliques ni les volumes montés à l’intérieur du disque. Toutes les tailles restent comptées dans leurs dossiers. Pour garder l’analyse et l’historique rapides, seuls les fichiers et dossiers d’au moins 8 Mo sont enregistrés individuellement ; les autres apparaissent sous « Petits éléments regroupés » dans leur dossier direct. Une analyse annulée est entièrement abandonnée et n’occupe pas d’espace dans l’historique.
 
