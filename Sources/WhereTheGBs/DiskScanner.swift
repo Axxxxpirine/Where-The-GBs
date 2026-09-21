@@ -6,8 +6,14 @@ actor DiskScanner {
 
     struct Options: Sendable {
         let includedCloudProviders: Set<String>
+        let hasFullDiskAccess: Bool
 
-        static let withoutClouds = Options(includedCloudProviders: [])
+        init(includedCloudProviders: Set<String>, hasFullDiskAccess: Bool = true) {
+            self.includedCloudProviders = includedCloudProviders
+            self.hasFullDiskAccess = hasFullDiskAccess
+        }
+
+        static let withoutClouds = Options(includedCloudProviders: [], hasFullDiskAccess: true)
     }
 
     private struct PendingDirectory {
@@ -66,7 +72,8 @@ actor DiskScanner {
             itemCount: 0,
             errorCount: 0,
             excludedCloudCount: 0,
-            includedCloudProviders: options.includedCloudProviders.sorted()
+            includedCloudProviders: options.includedCloudProviders.sorted(),
+            hadFullDiskAccess: options.hasFullDiskAccess
         )
         let writer = try database.createWriter()
         try writer.begin(record)

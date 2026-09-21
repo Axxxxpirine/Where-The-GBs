@@ -50,6 +50,7 @@ final class AppModel: ObservableObject {
             $0.status == .completed
                 && $0.id != selectedScan.id
                 && $0.includedCloudProviders == selectedScan.includedCloudProviders
+                && $0.hadFullDiskAccess == selectedScan.hadFullDiskAccess
         }
     }
 
@@ -69,13 +70,20 @@ final class AppModel: ObservableObject {
     }
 
     func startScan() {
+        guard fullDiskAccessLikelyGranted else {
+            openFullDiskAccessSettings()
+            return
+        }
         guard !isScanning, let scanner else { return }
         isScanning = true
         scanStartedAt = Date()
         progress = .idle
         errorMessage = nil
         let includedCloudProviders = includeCloudStorage ? selectedCloudProviderNames : []
-        let options = DiskScanner.Options(includedCloudProviders: includedCloudProviders)
+        let options = DiskScanner.Options(
+            includedCloudProviders: includedCloudProviders,
+            hasFullDiskAccess: fullDiskAccessLikelyGranted
+        )
         scanTask = Task { [self] in
             do {
                 let newScanID = try await scanner.scan(options: options) { [weak self] progress in
@@ -258,7 +266,9 @@ final class AppModel: ObservableObject {
         }
         let currentScope = scans[selectedIndex].includedCloudProviders
         comparisonScanID = scans.dropFirst(selectedIndex + 1).first(where: {
-            $0.status == .completed && $0.includedCloudProviders == currentScope
+            $0.status == .completed
+                && $0.includedCloudProviders == currentScope
+                && $0.hadFullDiskAccess == scans[selectedIndex].hadFullDiskAccess
         })?.id
     }
 }

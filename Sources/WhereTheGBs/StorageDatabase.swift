@@ -57,7 +57,7 @@ final class StorageDatabase: @unchecked Sendable {
             let sql = """
             SELECT id, started_at, finished_at, root_path, volume_name,
                    total_capacity, free_space, status, item_count, error_count,
-                   excluded_cloud_count, included_cloud_providers
+                   excluded_cloud_count, included_cloud_providers, full_disk_access
             FROM scans
             ORDER BY started_at DESC;
             """
@@ -83,7 +83,8 @@ final class StorageDatabase: @unchecked Sendable {
                         excludedCloudCount: Int(sqlite3_column_int64(statement, 10)),
                         includedCloudProviders: Self.text(statement, 11)
                             .split(separator: "\n")
-                            .map(String.init)
+                            .map(String.init),
+                        hadFullDiskAccess: sqlite3_column_int(statement, 12) != 0
                     )
                 )
             }
@@ -226,6 +227,7 @@ final class StorageDatabase: @unchecked Sendable {
             error_count INTEGER NOT NULL DEFAULT 0,
             excluded_cloud_count INTEGER NOT NULL DEFAULT 0,
             included_cloud_providers TEXT NOT NULL DEFAULT '',
+            full_disk_access INTEGER NOT NULL DEFAULT 0,
             engine_version INTEGER NOT NULL DEFAULT 1
         );
 
@@ -255,6 +257,9 @@ final class StorageDatabase: @unchecked Sendable {
         }
         if try !hasColumn("engine_version", in: "scans", database: database) {
             try execute(database, "ALTER TABLE scans ADD COLUMN engine_version INTEGER NOT NULL DEFAULT 1;")
+        }
+        if try !hasColumn("full_disk_access", in: "scans", database: database) {
+            try execute(database, "ALTER TABLE scans ADD COLUMN full_disk_access INTEGER NOT NULL DEFAULT 0;")
         }
     }
 
@@ -354,8 +359,8 @@ final class ScanWriter {
         INSERT INTO scans(
             id, started_at, finished_at, root_path, volume_name, total_capacity,
             free_space, status, item_count, error_count, excluded_cloud_count,
-            included_cloud_providers, engine_version
-        ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 0, 0, 0, ?, 2);
+            included_cloud_providers, full_disk_access, engine_version
+        ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?, 2);
         """)
         defer { sqlite3_finalize(statement) }
         StorageDatabase.bind(scan.id.uuidString, to: statement, at: 1)
@@ -366,6 +371,7 @@ final class ScanWriter {
         sqlite3_bind_int64(statement, 6, scan.freeSpace)
         StorageDatabase.bind(scan.status.rawValue, to: statement, at: 7)
         StorageDatabase.bind(scan.includedCloudProviders.joined(separator: "\n"), to: statement, at: 8)
+        sqlite3_bind_int(statement, 9, scan.hadFullDiskAccess ? 1 : 0)
         try step(statement)
     }
 

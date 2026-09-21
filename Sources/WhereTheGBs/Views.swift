@@ -77,13 +77,6 @@ struct ContentView: View {
 
             Spacer()
 
-            if !model.fullDiskAccessLikelyGranted {
-                Button("Accès complet au disque") {
-                    model.openFullDiskAccessSettings()
-                }
-                .help("Ouvre les réglages macOS. L’autorisation doit être accordée manuellement.")
-            }
-
             cloudMenu
 
             if model.isScanning {
@@ -99,6 +92,12 @@ struct ContentView: View {
                 ProgressView()
                     .controlSize(.small)
                 Button("Annuler", role: .cancel) { model.cancelScan() }
+            } else if !model.fullDiskAccessLikelyGranted {
+                Button("Autoriser l’accès", systemImage: "lock.open") {
+                    model.openFullDiskAccessSettings()
+                }
+                .buttonStyle(.borderedProminent)
+                .help("Ouvre les réglages macOS. L’autorisation doit être accordée manuellement.")
             } else {
                 Button("Analyser le disque", systemImage: "magnifyingglass") {
                     model.startScan()
@@ -155,12 +154,25 @@ struct ContentView: View {
 
     private var emptyState: some View {
         ContentUnavailableView {
-            Label("Aucune analyse", systemImage: "internaldrive")
+            if model.fullDiskAccessLikelyGranted {
+                Label("Aucune analyse", systemImage: "internaldrive")
+            } else {
+                Label("Accès au disque requis", systemImage: "lock.open")
+            }
         } description: {
-            Text("Lance une première analyse manuelle. Elle servira de référence pour mesurer les prochaines variations.")
+            if model.fullDiskAccessLikelyGranted {
+                Text("Lance une première analyse manuelle. Elle servira de référence pour mesurer les prochaines variations.")
+            } else {
+                Text("Autorise Where The GBs? dans les réglages de confidentialité de macOS, puis rouvre l’application.")
+            }
         } actions: {
-            Button("Analyser le disque") { model.startScan() }
-                .buttonStyle(.borderedProminent)
+            if model.fullDiskAccessLikelyGranted {
+                Button("Analyser le disque") { model.startScan() }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button("Ouvrir les réglages") { model.openFullDiskAccessSettings() }
+                    .buttonStyle(.borderedProminent)
+            }
         }
     }
 }

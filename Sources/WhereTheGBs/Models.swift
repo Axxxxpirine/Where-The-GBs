@@ -20,6 +20,7 @@ struct ScanRecord: Identifiable, Hashable, Sendable {
     let errorCount: Int
     let excludedCloudCount: Int
     let includedCloudProviders: [String]
+    let hadFullDiskAccess: Bool
 
     var scopeDescription: String {
         includedCloudProviders.isEmpty

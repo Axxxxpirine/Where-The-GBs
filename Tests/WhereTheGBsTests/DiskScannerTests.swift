@@ -75,7 +75,8 @@ final class DiskScannerTests: XCTestCase {
                 itemCount: 0,
                 errorCount: 0,
                 excludedCloudCount: 0,
-                includedCloudProviders: []
+                includedCloudProviders: [],
+                hadFullDiskAccess: true
             )
             try writer.begin(record)
             try writer.finish(
@@ -147,6 +148,7 @@ final class DiskScannerTests: XCTestCase {
         let scan = try XCTUnwrap(database.scans().first)
         XCTAssertEqual(scan.excludedCloudCount, 1)
         XCTAssertEqual(scan.includedCloudProviders, ["IncludedDrive"])
+        XCTAssertTrue(scan.hadFullDiskAccess)
 
         let canonicalCloudPath = scan.rootPath + "/Users/Test/Library/CloudStorage"
         let includedEntries = try database.children(
