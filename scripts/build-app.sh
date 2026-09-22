@@ -21,6 +21,7 @@ rm -rf "$app_bundle"
 mkdir -p "$app_bundle/Contents/MacOS" "$app_bundle/Contents/Resources"
 cp "$binary_directory/WhereTheGBs" "$app_bundle/Contents/MacOS/WhereTheGBs"
 cp "$project_root/Support/Info.plist" "$app_bundle/Contents/Info.plist"
+cp "$project_root/Support/AppIcon.icns" "$app_bundle/Contents/Resources/AppIcon.icns"
 codesign --force --sign - --timestamp=none "$app_bundle"
 
 print "$app_bundle"
