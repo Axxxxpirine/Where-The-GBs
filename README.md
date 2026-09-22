@@ -40,3 +40,21 @@ swift test
 ```
 
 Les vérifications en ligne de commande ne lancent pas la fenêtre de l’application.
+
+## Interface et vérification visuelle
+
+Les trois vues partagent une présentation native macOS, en apparence claire ou sombre :
+
+- **Espace occupé** : racine ouverte au chargement, sélection native à la souris ou au clavier, repères de taille, panneau de détails masquable avec ⌥⌘I.
+- **Évolution** : relevé de référence et relevé observé, tailles avant/après, état ajouté/disparu/modifié, filtres des hausses et des baisses. Les variations des dossiers comprennent celles de leurs enfants ; les lignes ne s’additionnent pas.
+- **Historique** : sélection d’un relevé, contexte de l’analyse, confirmation datée avant sa suppression.
+
+Les unités suivent le français (Ko, Mo, Go, To). Un cloud exclu est marqué « Non mesuré ».
+
+```sh
+./scripts/render-ui-previews.sh
+```
+
+Ce script compile un petit outil de rendu et produit des captures dans `.impeccable/review/` avec des données entièrement synthétiques. Il utilise une base et des préférences temporaires, ne lance aucune analyse et ne montre ni n’active aucune fenêtre. Ces rendus vérifient la disposition, mais ne remplacent pas un essai interactif dans l’application.
+
+Pour la validation manuelle : ouvrir le bundle local, déplier un dossier, déplacer la sélection avec les flèches, masquer/réafficher les détails, puis essayer les filtres d’Évolution sur deux relevés existants. Réduire la fenêtre et essayer les deux apparences macOS. Aucun nouveau scan n’est nécessaire pour vérifier ces parcours.

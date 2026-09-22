@@ -4,3 +4,6 @@ dist/
 DerivedData/
 *.xcuserstate
 xcuserdata/
+
+# Generated local UI evidence (synthetic data)
+.impeccable/review/*.png

@@ -107,21 +107,19 @@ struct ScanProgress: Sendable {
 }
 
 enum ByteCount {
-    static let formatter: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
-        formatter.countStyle = .file
-        formatter.includesUnit = true
-        formatter.isAdaptive = true
-        return formatter
-    }()
+    static let formatter = ByteCountFormatStyle(
+        style: .file,
+        allowedUnits: [.kb, .mb, .gb, .tb],
+        spellsOutZero: false,
+        locale: Locale(identifier: "fr_FR")
+    )
 
     static func string(_ bytes: Int64) -> String {
-        formatter.string(fromByteCount: bytes)
+        formatter.format(bytes)
     }
 
     static func signedString(_ bytes: Int64) -> String {
         let prefix = bytes > 0 ? "+" : ""
-        return prefix + formatter.string(fromByteCount: bytes)
+        return prefix + formatter.format(bytes)
     }
 }

@@ -10,6 +10,7 @@ final class AppModel: ObservableObject {
     @Published var rootEntries: [StorageEntry] = []
     @Published var changes: [StorageChange] = []
     @Published var selectedEntry: StorageEntry?
+    @Published private(set) var isLoadingSelection = false
     @Published var isScanning = false
     @Published var scanStartedAt: Date?
     @Published var progress = ScanProgress.idle
@@ -21,6 +22,7 @@ final class AppModel: ObservableObject {
     private(set) var database: StorageDatabase?
     private var scanner: DiskScanner?
     private var scanTask: Task<Void, Never>?
+    private var selectionRevision = 0
     private let defaults: UserDefaults
 
     init(databaseURL: URL? = nil, defaults: UserDefaults = .standard) {
@@ -129,10 +131,22 @@ final class AppModel: ObservableObject {
     }
 
     func reloadSelection() async {
+        selectionRevision += 1
+        let revision = selectionRevision
+        if let comparisonScanID,
+           !compatibleComparisonScans.contains(where: { $0.id == comparisonScanID }) {
+            chooseDefaultComparison()
+        }
+        selectedEntry = nil
         guard let database, let selectedScanID else {
             rootEntries = []
             changes = []
+            isLoadingSelection = false
             return
+        }
+        isLoadingSelection = true
+        defer {
+            if revision == selectionRevision { isLoadingSelection = false }
         }
         do {
             let comparisonScanID = self.comparisonScanID
@@ -143,11 +157,19 @@ final class AppModel: ObservableObject {
                 guard let comparisonScanID else { return [] }
                 return try database.largestChanges(currentScanID: selectedScanID, previousScanID: comparisonScanID)
             }.value
-            rootEntries = try await roots
-            changes = try await newChanges
-            selectedEntry = nil
+            let loadedRoots = try await roots
+            let loadedChanges = try await newChanges
+            guard revision == selectionRevision,
+                  self.selectedScanID == selectedScanID,
+                  self.comparisonScanID == comparisonScanID else { return }
+            rootEntries = loadedRoots
+            changes = loadedChanges
         } catch {
-            errorMessage = error.localizedDescription
+            if revision == selectionRevision {
+                rootEntries = []
+                changes = []
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -192,10 +214,15 @@ final class AppModel: ObservableObject {
     }
 
     func deleteSelectedScan() async {
-        guard let database, let selectedScanID, !isScanning else { return }
+        guard let selectedScanID else { return }
+        await deleteScan(id: selectedScanID)
+    }
+
+    func deleteScan(id: UUID) async {
+        guard let database, !isScanning else { return }
         do {
-            try await Task.detached { try database.deleteScan(id: selectedScanID) }.value
-            self.selectedScanID = nil
+            try await Task.detached { try database.deleteScan(id: id) }.value
+            if selectedScanID == id { selectedScanID = nil }
             await refreshScans()
         } catch {
             errorMessage = error.localizedDescription
