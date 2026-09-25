@@ -192,3 +192,169 @@ final class DiskScannerTests: XCTestCase {
         XCTAssertEqual(children.reduce(Int64(0)) { $0 + $1.allocatedSize }, rootEntry.allocatedSize)
     }
 }
+
+final class DiskScannerRegressionTests: XCTestCase {
+    private var temporary: URL!
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WhereTheGBsTests-\(UUID().uuidString)", isDirectory: true)
+        root = temporary.appendingPathComponent("Root", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: temporary)
+    }
+
+    private func makeDatabase() throws -> StorageDatabase {
+        try StorageDatabase(url: temporary.appendingPathComponent("test.sqlite"))
+    }
+
+    private func write(_ bytes: Int, to relativePath: String) throws -> URL {
+        let url = root.appendingPathComponent(relativePath)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data((0..<bytes).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) }).write(to: url)
+        return url
+    }
+
+    private func allocatedSize(of url: URL) -> Int64 {
+        var info = stat()
+        lstat(url.path, &info)
+        return Int64(info.st_blocks) * 512
+    }
+
+    func testCancelledScanLeavesNoHistory() async throws {
+        _ = try write(4_096, to: "file.dat")
+        let database = try makeDatabase()
+        let scanner = DiskScanner(database: database, minimumRecordedFileSize: 0)
+        let task = Task { () async throws -> UUID in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await scanner.scan(rootURL: root) { _ in }
+        }
+        do {
+            _ = try await task.value
+            XCTFail("A cancelled scan must not complete")
+        } catch is CancellationError {}
+        XCTAssertTrue(try database.scans().isEmpty)
+    }
+
+    func testHardLinksAreCountedOnce() async throws {
+        let original = try write(65_536, to: "original.dat")
+        XCTAssertEqual(link(original.path, root.appendingPathComponent("link.dat").path), 0)
+        let database = try makeDatabase()
+        let scanID = try await DiskScanner(database: database, minimumRecordedFileSize: 0).scan(rootURL: root) { _ in }
+
+        let rootEntry = try XCTUnwrap(database.children(scanID: scanID, parentPath: nil, comparedWith: nil).first)
+        XCTAssertEqual(rootEntry.allocatedSize, allocatedSize(of: original))
+    }
+
+    func testPrivateFoldersKeepTheirSizeWithoutListingContent() async throws {
+        _ = try write(65_536, to: "Users/Test/Library/Messages/Attachments/secret.jpg")
+        let database = try makeDatabase()
+        let scanID = try await DiskScanner(database: database, minimumRecordedFileSize: 0).scan(rootURL: root) { _ in }
+        let scan = try XCTUnwrap(database.scans().first)
+        let library = scan.rootPath + "/Users/Test/Library"
+
+        let messages = try XCTUnwrap(database.children(scanID: scanID, parentPath: library, comparedWith: nil).first)
+        XCTAssertEqual(messages.name, "Messages")
+        XCTAssertGreaterThanOrEqual(messages.allocatedSize, 65_536)
+        XCTAssertTrue(try database.children(scanID: scanID, parentPath: messages.path, comparedWith: nil).isEmpty)
+
+        let rows = AppModel.children(of: messages, current: [], removed: [])
+        XCTAssertEqual(rows.map(\.name), ["Contenu personnel non détaillé"])
+    }
+
+    func testFileWithoutMetadataIsNotAnExpandableFolder() async throws {
+        _ = try write(4_096, to: "Locked/file.dat")
+        let locked = root.appendingPathComponent("Locked")
+        chmod(locked.path, S_IRUSR)
+        defer { chmod(locked.path, S_IRWXU) }
+        let database = try makeDatabase()
+        let scanID = try await DiskScanner(database: database, minimumRecordedFileSize: 0).scan(rootURL: root) { _ in }
+        let rootEntry = try XCTUnwrap(database.children(scanID: scanID, parentPath: nil, comparedWith: nil).first)
+
+        let file = try XCTUnwrap(database.children(scanID: scanID, parentPath: rootEntry.path + "/Locked", comparedWith: nil).first)
+        XCTAssertEqual(file.kind, .other)
+        XCTAssertFalse(file.canExpand)
+        XCTAssertNotNil(file.readError)
+    }
+
+    func testClonesReportTheirSharedSpace() async throws {
+        let original = try write(262_144, to: "original.mov")
+        guard clonefile(original.path, root.appendingPathComponent("copy.mov").path, 0) == 0 else {
+            throw XCTSkip("The temporary volume does not support APFS clones")
+        }
+        let database = try makeDatabase()
+        let scanID = try await DiskScanner(database: database, minimumRecordedFileSize: 0).scan(rootURL: root) { _ in }
+        let rootEntry = try XCTUnwrap(database.children(scanID: scanID, parentPath: nil, comparedWith: nil).first)
+        let files = try database.children(scanID: scanID, parentPath: rootEntry.path, comparedWith: nil)
+
+        XCTAssertEqual(files.count, 2)
+        for file in files {
+            XCTAssertEqual(file.sharedSize, file.allocatedSize, file.name)
+        }
+    }
+
+    func testItemCrossingTheThresholdDoesNotFakeAVariation() async throws {
+        let threshold: Int64 = 8_192
+        let growing = try write(3_000, to: "grow.dat")
+        let big = try write(65_536, to: "big.dat")
+        _ = try write(2_000, to: "keep.dat")
+        let database = try makeDatabase()
+        let scanner = DiskScanner(database: database, minimumRecordedFileSize: threshold)
+        let before = try await scanner.scan(rootURL: root) { _ in }
+        _ = try write(12_000, to: "grow.dat")
+        let bigAllocated = allocatedSize(of: big)
+        try FileManager.default.removeItem(at: big)
+        let after = try await scanner.scan(rootURL: root) { _ in }
+
+        let changes = try database.largestChanges(currentScanID: after, previousScanID: before)
+        XCTAssertEqual(changes.first { $0.name == growing.lastPathComponent }?.state, .added)
+        XCTAssertEqual(try database.scans().first?.minimumRecordedSize, threshold)
+
+        let rootEntry = try XCTUnwrap(database.children(scanID: after, parentPath: nil, comparedWith: before).first)
+        let rows = AppModel.children(
+            of: rootEntry,
+            current: try database.children(scanID: after, parentPath: rootEntry.path, comparedWith: before),
+            removed: try database.removedChildren(scanID: after, parentPath: rootEntry.path, previousScanID: before)
+        )
+        let removed = try XCTUnwrap(rows.first { $0.name == "big.dat" })
+        XCTAssertTrue(removed.isRemoved)
+        XCTAssertEqual(removed.delta, -bigAllocated)
+        let remainder = try XCTUnwrap(rows.first { $0.kind == .aggregate })
+        XCTAssertNil(remainder.delta, "Sizes moved across the threshold: the remainder cannot be compared")
+    }
+
+    func testRemainderVariationIsShownWhenEveryRowMatches() async throws {
+        _ = try write(65_536, to: "big.dat")
+        let small = try write(2_000, to: "small.dat")
+        let smallBefore = allocatedSize(of: small)
+        let database = try makeDatabase()
+        // Allocation rounds to blocks: keep the small file well below the threshold.
+        let scanner = DiskScanner(database: database, minimumRecordedFileSize: 16_384)
+        let before = try await scanner.scan(rootURL: root) { _ in }
+        _ = try write(7_000, to: "small.dat")
+        let after = try await scanner.scan(rootURL: root) { _ in }
+
+        let rootEntry = try XCTUnwrap(database.children(scanID: after, parentPath: nil, comparedWith: before).first)
+        let rows = AppModel.children(
+            of: rootEntry,
+            current: try database.children(scanID: after, parentPath: rootEntry.path, comparedWith: before),
+            removed: try database.removedChildren(scanID: after, parentPath: rootEntry.path, previousScanID: before)
+        )
+        let remainder = try XCTUnwrap(rows.first { $0.kind == .aggregate })
+        XCTAssertEqual(remainder.allocatedSize, allocatedSize(of: small))
+        XCTAssertEqual(remainder.delta, allocatedSize(of: small) - smallBefore)
+    }
+
+    func testExcludedCloudIsShownAsNotMeasured() {
+        let entry = StorageEntry(
+            scanID: UUID(), path: "/Users/Test/Library/CloudStorage/Drive", parentPath: "/Users/Test/Library/CloudStorage",
+            name: "Drive", kind: .excludedCloud, logicalSize: 0, allocatedSize: 0, modificationDate: nil,
+            isPackage: false, isHidden: false, readError: nil, previousAllocatedSize: nil
+        )
+        XCTAssertEqual(StorageStyle.size(of: entry), "Non mesuré")
+    }
+}

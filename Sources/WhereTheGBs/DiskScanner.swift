@@ -1,8 +1,12 @@
 import Darwin
 import Foundation
 
-actor DiskScanner {
-    static let defaultMinimumRecordedFileSize: Int64 = 8 * 1_024 * 1_024
+/// Walks a volume and writes one scan. The walk blocks on file system calls for
+/// minutes, so it runs on its own thread instead of Swift's cooperative pool.
+final class DiskScanner: @unchecked Sendable {
+    /// Version 3: hard links counted once, private folders summarized, decimal 8 MB threshold.
+    static let engineVersion = 3
+    static let defaultMinimumRecordedFileSize: Int64 = 8_000_000
 
     struct Options: Sendable {
         let includedCloudProviders: Set<String>
@@ -24,10 +28,31 @@ actor DiskScanner {
         let modificationDate: Date?
         let isPackage: Bool
         let isHidden: Bool
+        /// False inside a private folder or when the path cannot be stored faithfully.
+        let isRecordable: Bool
+        /// False for private folders: their size is kept, their content is not listed.
+        let recordsChildren: Bool
         var readError: String?
         var hasRecordedChild: Bool = false
         var logicalSize: Int64 = 0
         var allocatedSize: Int64 = 0
+    }
+
+    private final class CancellationFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            lock.unlock()
+        }
     }
 
     static var defaultRootURL: URL {
@@ -49,10 +74,38 @@ actor DiskScanner {
     }
 
     func scan(
-        rootURL requestedRootURL: URL = DiskScanner.defaultRootURL,
+        rootURL: URL = DiskScanner.defaultRootURL,
         options: Options = .withoutClouds,
         progress: @escaping @Sendable (ScanProgress) -> Void
+    ) async throws -> UUID {
+        let flag = CancellationFlag()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let thread = Thread { [self] in
+                    continuation.resume(with: Result {
+                        try performScan(rootURL: rootURL, options: options, isCancelled: { flag.isCancelled }, progress: progress)
+                    })
+                }
+                thread.name = "Where The GBs scan"
+                thread.qualityOfService = .userInitiated
+                thread.start()
+            }
+        } onCancel: {
+            flag.cancel()
+        }
+    }
+
+    private func performScan(
+        rootURL requestedRootURL: URL,
+        options: Options,
+        isCancelled: () -> Bool,
+        progress: (ScanProgress) -> Void
     ) throws -> UUID {
+        // Listing a cloud folder that is not downloaded would ask its provider to
+        // fetch it. With this policy, such files report their local size (often
+        // zero) and such folders report an error instead of being materialized.
+        _ = setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+
         let rootURL = Self.canonicalURL(for: requestedRootURL)
         let rootValues = try rootURL.resourceValues(forKeys: [
             .volumeNameKey,
@@ -73,7 +126,9 @@ actor DiskScanner {
             errorCount: 0,
             excludedCloudCount: 0,
             includedCloudProviders: options.includedCloudProviders.sorted(),
-            hadFullDiskAccess: options.hasFullDiskAccess
+            hadFullDiskAccess: options.hasFullDiskAccess,
+            engineVersion: Self.engineVersion,
+            minimumRecordedSize: minimumRecordedFileSize
         )
         let writer = try database.createWriter()
         try writer.begin(record)
@@ -87,6 +142,7 @@ actor DiskScanner {
         defer { fts_close(stream) }
 
         var directories: [PendingDirectory] = []
+        var hardLinkedInodes = Set<UInt64>()
         var itemCount = 0
         var eventCount = 0
         var errorCount = 0
@@ -95,11 +151,14 @@ actor DiskScanner {
 
         do {
             while let pointer = fts_read(stream) {
-                try Task.checkCancellation()
+                if isCancelled() { throw CancellationError() }
                 eventCount += 1
                 let entry = pointer.pointee
                 let info = entry.fts_info
-                let path = String(cString: entry.fts_path)
+                // A name that is not valid UTF-8 cannot be stored and found again:
+                // it is counted in its folder but never recorded on its own.
+                let validPath = String(validatingUTF8: entry.fts_path)
+                let path = validPath ?? String(cString: entry.fts_path)
 
                 if info != UInt16(FTS_DP),
                    info != UInt16(FTS_DNR),
@@ -114,6 +173,8 @@ actor DiskScanner {
                         writer: writer
                     )
                 }
+                let parentRecordsChildren = directories.last?.recordsChildren ?? true
+                let isRecordable = parentRecordsChildren && validPath != nil
 
                 switch info {
                 case UInt16(FTS_D):
@@ -124,38 +185,41 @@ actor DiskScanner {
                             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
                         }
                         excludedCloudCount += 1
-                        try writer.insert(
-                            StorageEntry(
-                                scanID: scanID,
-                                path: path,
-                                parentPath: Self.parentPath(of: path),
-                                name: providerName,
-                                kind: .excludedCloud,
-                                logicalSize: 0,
-                                allocatedSize: 0,
-                                modificationDate: nil,
-                                isPackage: false,
-                                isHidden: false,
-                                readError: "Exclu de cette analyse selon la sélection des stockages cloud.",
-                                previousAllocatedSize: nil
+                        if isRecordable {
+                            try writer.insert(
+                                StorageEntry(
+                                    scanID: scanID,
+                                    path: path,
+                                    parentPath: Self.parentPath(of: path),
+                                    name: providerName,
+                                    kind: .excludedCloud,
+                                    logicalSize: 0,
+                                    allocatedSize: 0,
+                                    modificationDate: nil,
+                                    isPackage: false,
+                                    isHidden: false,
+                                    readError: "Exclu de cette analyse selon la sélection des stockages cloud.",
+                                    previousAllocatedSize: nil
+                                )
                             )
-                        )
-                        if !directories.isEmpty {
-                            directories[directories.count - 1].hasRecordedChild = true
+                            markRecordedChild(in: &directories)
                         }
                         continue
                     }
                     let metadata = Self.metadata(from: entry.fts_statp)
                     let name = Self.name(for: path, rootPath: rootURL.path, volumeName: record.volumeName)
+                    let isRoot = entry.fts_level == 0
                     directories.append(
                         PendingDirectory(
                             path: path,
-                            parentPath: entry.fts_level == 0 ? nil : Self.parentPath(of: path),
+                            parentPath: isRoot ? nil : Self.parentPath(of: path),
                             name: name,
                             level: Int(entry.fts_level),
                             modificationDate: metadata.modificationDate,
                             isPackage: Self.isPackage(path: path),
                             isHidden: name.hasPrefix("."),
+                            isRecordable: isRoot || isRecordable,
+                            recordsChildren: (isRoot || isRecordable) && !PrivacyRules.isPrivateRoot(path),
                             readError: nil
                         )
                     )
@@ -164,10 +228,13 @@ actor DiskScanner {
                     try finalizeDirectory(path: path, directories: &directories, scanID: scanID, writer: writer)
 
                 case UInt16(FTS_DNR), UInt16(FTS_ERR), UInt16(FTS_NS):
-                    errorCount += 1
-                    let message = entry.fts_errno == 0
-                        ? "Métadonnées indisponibles"
-                        : String(cString: strerror(entry.fts_errno))
+                    let isDatalessFolder = entry.fts_errno == EDEADLK
+                    if !isDatalessFolder { errorCount += 1 }
+                    let message = isDatalessFolder
+                        ? "Contenu cloud non téléchargé : non parcouru pour éviter son téléchargement."
+                        : entry.fts_errno == 0
+                            ? "Métadonnées indisponibles"
+                            : String(cString: strerror(entry.fts_errno))
                     try finalizeDirectories(
                         deeperThan: Int(entry.fts_level),
                         directories: &directories,
@@ -185,6 +252,9 @@ actor DiskScanner {
                             writer: writer
                         )
                         itemCount += 1
+                        // Recomputed after closing deeper directories above.
+                        let isRecordable = (directories.last?.recordsChildren ?? true) && validPath != nil
+                        guard isRecordable else { break }
                         let name = Self.name(for: path, rootPath: rootURL.path, volumeName: record.volumeName)
                         try writer.insert(
                             StorageEntry(
@@ -192,51 +262,62 @@ actor DiskScanner {
                                 path: path,
                                 parentPath: entry.fts_level == 0 ? nil : Self.parentPath(of: path),
                                 name: name,
-                                kind: .directory,
+                                // Without metadata the type is unknown: never offer to expand it.
+                                kind: info == UInt16(FTS_DNR) ? .directory : .other,
                                 logicalSize: 0,
                                 allocatedSize: 0,
                                 modificationDate: nil,
-                                isPackage: Self.isPackage(path: path),
+                                isPackage: false,
                                 isHidden: name.hasPrefix("."),
                                 readError: message,
                                 previousAllocatedSize: nil
                             )
                         )
-                        if !directories.isEmpty {
-                            directories[directories.count - 1].hasRecordedChild = true
-                        }
+                        markRecordedChild(in: &directories)
                     }
 
                 default:
                     itemCount += 1
-                    let metadata = Self.metadata(from: entry.fts_statp)
+                    var metadata = Self.metadata(from: entry.fts_statp)
+                    // Every name of a hard-linked file points to the same blocks.
+                    if let statPointer = entry.fts_statp,
+                       statPointer.pointee.st_nlink > 1,
+                       statPointer.pointee.st_mode & S_IFMT != S_IFDIR,
+                       !hardLinkedInodes.insert(statPointer.pointee.st_ino).inserted {
+                        metadata.logicalSize = 0
+                        metadata.allocatedSize = 0
+                    }
                     bytesSeen += metadata.allocatedSize
                     if !directories.isEmpty {
                         directories[directories.count - 1].logicalSize += metadata.logicalSize
                         directories[directories.count - 1].allocatedSize += metadata.allocatedSize
                     }
 
-                    if metadata.logicalSize >= minimumRecordedFileSize || metadata.allocatedSize >= minimumRecordedFileSize {
+                    let isLarge = metadata.logicalSize >= minimumRecordedFileSize
+                        || metadata.allocatedSize >= minimumRecordedFileSize
+                    if isRecordable, isLarge {
                         let name = Self.name(for: path, rootPath: rootURL.path, volumeName: record.volumeName)
+                        let kind = Self.kind(for: info)
                         try writer.insert(
                             StorageEntry(
                                 scanID: scanID,
                                 path: path,
                                 parentPath: Self.parentPath(of: path),
                                 name: name,
-                                kind: Self.kind(for: info),
+                                kind: kind,
                                 logicalSize: metadata.logicalSize,
                                 allocatedSize: metadata.allocatedSize,
                                 modificationDate: metadata.modificationDate,
                                 isPackage: false,
                                 isHidden: name.hasPrefix("."),
                                 readError: nil,
-                                previousAllocatedSize: nil
+                                previousAllocatedSize: nil,
+                                sharedSize: kind == .file
+                                    ? Self.sharedCloneSize(path: path, allocatedSize: metadata.allocatedSize)
+                                    : 0
                             )
                         )
-                        if !directories.isEmpty {
-                            directories[directories.count - 1].hasRecordedChild = true
-                        }
+                        markRecordedChild(in: &directories)
                     }
                 }
 
@@ -275,6 +356,12 @@ actor DiskScanner {
         }
     }
 
+    private func markRecordedChild(in directories: inout [PendingDirectory]) {
+        if !directories.isEmpty {
+            directories[directories.count - 1].hasRecordedChild = true
+        }
+    }
+
     private func finalizeDirectory(
         path: String,
         directories: inout [PendingDirectory],
@@ -284,11 +371,13 @@ actor DiskScanner {
         guard let index = directories.lastIndex(where: { $0.path == path }) else { return }
         while directories.count > index {
             let directory = directories.removeLast()
-            let shouldRecord = directory.parentPath == nil
-                || directory.readError != nil
-                || directory.hasRecordedChild
-                || directory.logicalSize >= minimumRecordedFileSize
-                || directory.allocatedSize >= minimumRecordedFileSize
+            let shouldRecord = directory.isRecordable && (
+                directory.parentPath == nil
+                    || directory.readError != nil
+                    || directory.hasRecordedChild
+                    || directory.logicalSize >= minimumRecordedFileSize
+                    || directory.allocatedSize >= minimumRecordedFileSize
+            )
             if shouldRecord {
                 try writer.insert(
                     StorageEntry(
@@ -376,6 +465,28 @@ actor DiskScanner {
         case UInt16(FTS_F): .file
         default: .other
         }
+    }
+
+    /// Bytes of an APFS file that are also referenced by a clone, such as a copy
+    /// made with Finder’s Duplicate. Only queried for recorded files: one extra call each.
+    static func sharedCloneSize(path: String, allocatedSize: Int64) -> Int64 {
+        var request = attrlist()
+        request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        request.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS)
+        request.forkattr = attrgroup_t(ATTR_CMNEXT_PRIVATESIZE)
+        var buffer = [UInt8](repeating: 0, count: 64)
+        let privateSize = buffer.withUnsafeMutableBytes { raw -> Int64? in
+            let options = UInt32(FSOPT_ATTR_CMN_EXTENDED | FSOPT_NOFOLLOW)
+            guard getattrlist(path, &request, raw.baseAddress, raw.count, options) == 0 else { return nil }
+            let returned = raw.load(fromByteOffset: MemoryLayout<UInt32>.size, as: attribute_set_t.self)
+            guard returned.forkattr & attrgroup_t(ATTR_CMNEXT_PRIVATESIZE) != 0 else { return nil }
+            return raw.loadUnaligned(
+                fromByteOffset: MemoryLayout<UInt32>.size + MemoryLayout<attribute_set_t>.size,
+                as: Int64.self
+            )
+        }
+        guard let privateSize else { return 0 }
+        return min(allocatedSize, max(0, allocatedSize - privateSize))
     }
 
     private static func metadata(from statPointer: UnsafeMutablePointer<stat>?) -> (

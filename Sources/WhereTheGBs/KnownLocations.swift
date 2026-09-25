@@ -7,15 +7,89 @@ struct LocationExplanation: Sendable {
     let confidence: String
 }
 
+/// Locations relative to a home folder, whatever volume root the scan used.
+enum HomePath {
+    /// `…/Users/joey/Library/Mail` → `Library/Mail`. Uses the first `Users` component,
+    /// so a project folder named `Users` deeper in a home is not mistaken for a home.
+    static func relativePath(of path: String) -> String? {
+        let components = path.split(separator: "/", omittingEmptySubsequences: true)
+        guard let usersIndex = components.firstIndex(of: "Users"),
+              components.count > usersIndex + 2 else { return nil }
+        return components[(usersIndex + 2)...].joined(separator: "/")
+    }
+
+    static func matches(_ path: String, location: String) -> Bool {
+        guard let relative = relativePath(of: path) else { return false }
+        return relative == location || relative.hasPrefix(location + "/")
+    }
+}
+
+/// Personal data protected by macOS. Its size is measured, but nothing below these
+/// folders is stored: the history stays readable by any app of the account, while
+/// these contents otherwise require full disk access.
+enum PrivacyRules {
+    static let privateHomeLocations = [
+        "Library/Mail",
+        "Library/Messages",
+        "Library/Safari",
+        "Library/Cookies",
+        "Library/HomeKit",
+        "Library/Suggestions",
+        "Library/Application Support/AddressBook",
+        "Library/Application Support/CallHistoryDB",
+        "Library/Group Containers/group.com.apple.notes"
+    ]
+
+    private static let lastComponents = Set(privateHomeLocations.map { ($0 as NSString).lastPathComponent })
+
+    static func isPrivateRoot(_ path: String) -> Bool {
+        // Cheap test first: this runs for every directory of a scan.
+        guard lastComponents.contains((path as NSString).lastPathComponent),
+              let relative = HomePath.relativePath(of: path) else { return false }
+        return privateHomeLocations.contains(relative)
+    }
+
+    static func isInsidePrivateRoot(_ path: String) -> Bool {
+        guard let relative = HomePath.relativePath(of: path) else { return false }
+        return privateHomeLocations.contains { relative.hasPrefix($0 + "/") }
+    }
+
+    static let explanation = LocationExplanation(
+        title: "Données personnelles protégées",
+        purpose: "Messages, e-mails, historique de navigation, contacts ou notes. macOS réserve ce contenu aux apps disposant de l’accès complet au disque.",
+        deletionImpact: "Leur taille est mesurée, mais leur contenu n’est pas détaillé dans l’historique pour ne pas exposer ces noms de fichiers à d’autres apps. Gère ces données depuis l’app concernée.",
+        confidence: "Emplacement reconnu"
+    )
+}
+
 enum KnownLocations {
+    private enum Scope {
+        /// Matches the location at any depth, for folders such as `Library/Caches`
+        /// that exist both in the system library and in each home library.
+        case anywhere
+        /// Matches only relative to a home folder.
+        case home
+    }
+
     private struct Rule {
-        let suffix: String
+        let location: String
+        let scope: Scope
         let explanation: LocationExplanation
+
+        func matches(_ path: String) -> Bool {
+            switch scope {
+            case .home:
+                HomePath.matches(path, location: location)
+            case .anywhere:
+                path.hasSuffix("/" + location) || path.contains("/" + location + "/")
+            }
+        }
     }
 
     private static let rules: [Rule] = [
         Rule(
-            suffix: "/Library/Caches",
+            location: "Library/Caches",
+            scope: .anywhere,
             explanation: LocationExplanation(
                 title: "Caches des applications",
                 purpose: "Données temporaires utilisées pour accélérer les applications.",
@@ -24,7 +98,8 @@ enum KnownLocations {
             )
         ),
         Rule(
-            suffix: "/Library/Developer/Xcode/DerivedData",
+            location: "Library/Developer/Xcode/DerivedData",
+            scope: .home,
             explanation: LocationExplanation(
                 title: "Compilations Xcode",
                 purpose: "Résultats de compilation, index et fichiers intermédiaires produits par Xcode.",
@@ -33,7 +108,8 @@ enum KnownLocations {
             )
         ),
         Rule(
-            suffix: "/Library/Developer/CoreSimulator",
+            location: "Library/Developer/CoreSimulator",
+            scope: .anywhere,
             explanation: LocationExplanation(
                 title: "Simulateurs Apple",
                 purpose: "Appareils simulés, applications installées et données de test pour iOS et autres plateformes Apple.",
@@ -42,7 +118,8 @@ enum KnownLocations {
             )
         ),
         Rule(
-            suffix: "/Library/Application Support",
+            location: "Library/Application Support",
+            scope: .anywhere,
             explanation: LocationExplanation(
                 title: "Données des applications",
                 purpose: "Réglages, bases de données, contenus téléchargés et autres données persistantes des applications.",
@@ -51,7 +128,8 @@ enum KnownLocations {
             )
         ),
         Rule(
-            suffix: "/Downloads",
+            location: "Downloads",
+            scope: .home,
             explanation: LocationExplanation(
                 title: "Téléchargements",
                 purpose: "Fichiers téléchargés par le navigateur et d’autres applications.",
@@ -60,7 +138,8 @@ enum KnownLocations {
             )
         ),
         Rule(
-            suffix: "/.Trash",
+            location: ".Trash",
+            scope: .home,
             explanation: LocationExplanation(
                 title: "Corbeille",
                 purpose: "Fichiers supprimés mais encore récupérables tant que la corbeille n’est pas vidée.",
@@ -71,6 +150,9 @@ enum KnownLocations {
     ]
 
     static func explanation(for path: String) -> LocationExplanation? {
-        rules.first { path.hasSuffix($0.suffix) || path.contains($0.suffix + "/") }?.explanation
+        if PrivacyRules.isPrivateRoot(path) || PrivacyRules.isInsidePrivateRoot(path) {
+            return PrivacyRules.explanation
+        }
+        return rules.first { $0.matches(path) }?.explanation
     }
 }

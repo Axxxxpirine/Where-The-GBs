@@ -5,12 +5,18 @@ import Foundation
 @MainActor
 final class AppModel: ObservableObject {
     @Published var scans: [ScanRecord] = []
-    @Published var selectedScanID: UUID?
-    @Published var comparisonScanID: UUID?
+    @Published var selectedScanID: UUID? {
+        didSet { if oldValue != selectedScanID { selectionDidChange() } }
+    }
+    @Published var comparisonScanID: UUID? {
+        didSet { if oldValue != comparisonScanID { selectionDidChange() } }
+    }
     @Published var rootEntries: [StorageEntry] = []
     @Published var changes: [StorageChange] = []
     @Published var selectedEntry: StorageEntry?
     @Published private(set) var isLoadingSelection = false
+    @Published private(set) var hasLoadedHistory = false
+    @Published private(set) var hasFullDiskAccess: Bool
     @Published var isScanning = false
     @Published var scanStartedAt: Date?
     @Published var progress = ScanProgress.idle
@@ -22,11 +28,16 @@ final class AppModel: ObservableObject {
     private(set) var database: StorageDatabase?
     private var scanner: DiskScanner?
     private var scanTask: Task<Void, Never>?
+    private var reloadTask: Task<Void, Never>?
+    private var maintenanceTask: Task<Void, Never>?
     private var selectionRevision = 0
+    private var isUpdatingSelection = false
+    private var activationObserver: AnyCancellable?
     private let defaults: UserDefaults
 
     init(databaseURL: URL? = nil, defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        hasFullDiskAccess = Self.probeFullDiskAccess()
         includeCloudStorage = defaults.bool(forKey: "scanCloudStorage")
         do {
             let database = try StorageDatabase(url: databaseURL ?? StorageDatabase.defaultURL())
@@ -36,6 +47,12 @@ final class AppModel: ObservableObject {
             errorMessage = error.localizedDescription
         }
         refreshCloudProviders()
+        // Returning from System Settings is the moment access usually changes.
+        activationObserver = NotificationCenter.default
+            .publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshFullDiskAccess() }
+            }
     }
 
     var selectedScan: ScanRecord? {
@@ -46,38 +63,61 @@ final class AppModel: ObservableObject {
         scans.first { $0.id == comparisonScanID }
     }
 
+    var completedScans: [ScanRecord] {
+        scans.filter { $0.status == .completed }
+    }
+
+    /// Earlier scans measured the same way: same root, engine, clouds and access.
+    /// A later scan is never a reference, so variations always read forward in time.
     var compatibleComparisonScans: [ScanRecord] {
         guard let selectedScan else { return [] }
         return scans.filter {
-            $0.status == .completed
-                && $0.id != selectedScan.id
-                && $0.includedCloudProviders == selectedScan.includedCloudProviders
-                && $0.hadFullDiskAccess == selectedScan.hadFullDiskAccess
+            $0.startedAt < selectedScan.startedAt && selectedScan.isComparable(with: $0)
         }
     }
 
-    var fullDiskAccessLikelyGranted: Bool {
-        let home = NSHomeDirectory()
-        let protectedPaths = [
-            home + "/Library/Messages",
-            home + "/Library/Mail",
-            home + "/Library/Safari"
+    /// Full disk access cannot be queried directly. Listing a folder that macOS only
+    /// shows to apps with that access is a reliable sign. When none of these folders
+    /// exists, the answer is unknown: scanning stays possible and the scan still
+    /// reports the zones it could not read.
+    nonisolated static func probeFullDiskAccess(home: String = NSHomeDirectory()) -> Bool {
+        let protectedLocations = [
+            "Library/Messages",
+            "Library/Mail",
+            "Library/Safari",
+            "Library/Cookies",
+            "Library/HomeKit",
+            "Library/Suggestions",
+            "Library/Containers/com.apple.Safari",
+            "Library/Application Support/AddressBook"
         ]
-        for path in protectedPaths where FileManager.default.fileExists(atPath: path) {
+        var foundProtectedLocation = false
+        for location in protectedLocations {
+            let path = home + "/" + location
+            guard FileManager.default.fileExists(atPath: path) else { continue }
+            foundProtectedLocation = true
             if (try? FileManager.default.contentsOfDirectory(atPath: path)) != nil {
                 return true
             }
         }
-        return false
+        return !foundProtectedLocation
+    }
+
+    func refreshFullDiskAccess() {
+        let granted = Self.probeFullDiskAccess()
+        if granted != hasFullDiskAccess { hasFullDiskAccess = granted }
     }
 
     func start() async {
+        refreshFullDiskAccess()
         refreshCloudProviders()
         await refreshScans()
+        runMaintenance()
     }
 
     func startScan() {
-        guard fullDiskAccessLikelyGranted else {
+        refreshFullDiskAccess()
+        guard hasFullDiskAccess else {
             openFullDiskAccessSettings()
             return
         }
@@ -86,12 +126,19 @@ final class AppModel: ObservableObject {
         scanStartedAt = Date()
         progress = .idle
         errorMessage = nil
-        let includedCloudProviders = includeCloudStorage ? selectedCloudProviderNames : []
+        refreshCloudProviders()
+        let detectedProviders = Set(cloudProviders.map(\.name))
+        let includedCloudProviders = includeCloudStorage
+            ? selectedCloudProviderNames.intersection(detectedProviders)
+            : []
         let options = DiskScanner.Options(
             includedCloudProviders: includedCloudProviders,
-            hasFullDiskAccess: fullDiskAccessLikelyGranted
+            hasFullDiskAccess: hasFullDiskAccess
         )
+        let pendingMaintenance = maintenanceTask
         scanTask = Task { [self] in
+            // A compaction holds the database: let it end before the scan writes.
+            await pendingMaintenance?.value
             do {
                 let newScanID = try await scanner.scan(options: options) { [weak self] progress in
                     Task { @MainActor in
@@ -107,6 +154,8 @@ final class AppModel: ObservableObject {
             }
             isScanning = false
             scanStartedAt = nil
+            scanTask = nil
+            runMaintenance()
         }
     }
 
@@ -115,41 +164,66 @@ final class AppModel: ObservableObject {
     }
 
     func refreshScans(selecting scanID: UUID? = nil) async {
-        guard let database else { return }
+        guard let database else {
+            hasLoadedHistory = true
+            return
+        }
         do {
-            scans = try await Task.detached { try database.scans() }.value
+            let loadedScans = try await Task.detached { try database.scans() }.value
+            // Apply scans, selection and comparison together, then load once.
+            isUpdatingSelection = true
+            scans = loadedScans
             if let scanID {
                 selectedScanID = scanID
             } else if selectedScanID == nil || !scans.contains(where: { $0.id == selectedScanID }) {
-                selectedScanID = scans.first(where: { $0.status == .completed })?.id
+                selectedScanID = completedScans.first?.id
             }
-            chooseDefaultComparison()
+            ensureValidComparison()
+            isUpdatingSelection = false
+            hasLoadedHistory = true
             await reloadSelection()
         } catch {
+            isUpdatingSelection = false
+            hasLoadedHistory = true
             errorMessage = error.localizedDescription
         }
     }
 
+    /// Reloads the selected scan and its comparison. Concurrent requests collapse
+    /// into the latest one.
     func reloadSelection() async {
+        scheduleReload()
+        await reloadTask?.value
+    }
+
+    private func selectionDidChange() {
+        guard !isUpdatingSelection else { return }
+        isUpdatingSelection = true
+        ensureValidComparison()
+        isUpdatingSelection = false
+        scheduleReload()
+    }
+
+    private func scheduleReload() {
+        reloadTask?.cancel()
+        selectedEntry = nil
+        isLoadingSelection = selectedScanID != nil
+        reloadTask = Task { [weak self] in
+            await self?.loadSelection()
+        }
+    }
+
+    private func loadSelection() async {
         selectionRevision += 1
         let revision = selectionRevision
-        if let comparisonScanID,
-           !compatibleComparisonScans.contains(where: { $0.id == comparisonScanID }) {
-            chooseDefaultComparison()
-        }
-        selectedEntry = nil
         guard let database, let selectedScanID else {
             rootEntries = []
             changes = []
             isLoadingSelection = false
             return
         }
-        isLoadingSelection = true
-        defer {
-            if revision == selectionRevision { isLoadingSelection = false }
-        }
+        let comparisonScanID = self.comparisonScanID
         do {
-            let comparisonScanID = self.comparisonScanID
             async let roots = Task.detached {
                 try database.children(scanID: selectedScanID, parentPath: nil, comparedWith: comparisonScanID)
             }.value
@@ -159,58 +233,75 @@ final class AppModel: ObservableObject {
             }.value
             let loadedRoots = try await roots
             let loadedChanges = try await newChanges
-            guard revision == selectionRevision,
-                  self.selectedScanID == selectedScanID,
-                  self.comparisonScanID == comparisonScanID else { return }
+            guard revision == selectionRevision, !Task.isCancelled else { return }
             rootEntries = loadedRoots
             changes = loadedChanges
         } catch {
-            if revision == selectionRevision {
-                rootEntries = []
-                changes = []
-                errorMessage = error.localizedDescription
-            }
+            guard revision == selectionRevision, !Task.isCancelled else { return }
+            rootEntries = []
+            changes = []
+            errorMessage = error.localizedDescription
         }
+        isLoadingSelection = false
     }
 
     func loadChildren(of entry: StorageEntry) async throws -> [StorageEntry] {
-        guard let database else { return [] }
+        guard let database, entry.canExpand else { return [] }
         let comparisonScanID = self.comparisonScanID
-        var entries = try await Task.detached {
-            try database.children(scanID: entry.scanID, parentPath: entry.path, comparedWith: comparisonScanID)
+        let (current, removed) = try await Task.detached { () -> ([StorageEntry], [StorageEntry]) in
+            let current = try database.children(scanID: entry.scanID, parentPath: entry.path, comparedWith: comparisonScanID)
+            let removed = try comparisonScanID.map {
+                try database.removedChildren(scanID: entry.scanID, parentPath: entry.path, previousScanID: $0)
+            } ?? []
+            return (current, removed)
         }.value
-        guard entry.isDirectory else { return entries }
+        return Self.children(of: entry, current: current, removed: removed)
+    }
 
-        let representedLogical = entries.reduce(Int64(0)) { $0 + $1.logicalSize }
-        let representedAllocated = entries.reduce(Int64(0)) { $0 + $1.allocatedSize }
+    /// Adds the unrecorded remainder of a folder as one row, and the items that
+    /// left the folder since the reference scan after the current ones.
+    nonisolated static func children(
+        of entry: StorageEntry,
+        current: [StorageEntry],
+        removed: [StorageEntry]
+    ) -> [StorageEntry] {
+        var entries = current
+        let representedLogical = current.reduce(Int64(0)) { $0 + $1.logicalSize }
+        let representedAllocated = current.reduce(Int64(0)) { $0 + $1.allocatedSize }
         let groupedLogical = max(0, entry.logicalSize - representedLogical)
         let groupedAllocated = max(0, entry.allocatedSize - representedAllocated)
-        guard groupedLogical > 0 || groupedAllocated > 0 else { return entries }
 
-        let previousRepresented = entries.reduce(Int64(0)) { partial, child in
-            partial + (child.previousAllocatedSize ?? 0)
-        }
-        let previousGrouped = entry.previousAllocatedSize.map { max(0, $0 - previousRepresented) }
-        entries.append(
-            StorageEntry(
-                scanID: entry.scanID,
-                path: entry.path + "/.wherethegbs-grouped-small-files",
-                parentPath: entry.path,
-                name: "Petits éléments regroupés",
-                kind: .aggregate,
-                logicalSize: groupedLogical,
-                allocatedSize: groupedAllocated,
-                modificationDate: nil,
-                isPackage: false,
-                isHidden: false,
-                readError: nil,
-                previousAllocatedSize: previousGrouped
+        if groupedLogical > 0 || groupedAllocated > 0 {
+            // The remainder's previous size is known only if every row was recorded in
+            // both scans. An item crossing the recording threshold moves its size
+            // between the remainder and its own row, which would fake a variation.
+            let everyRowMatched = removed.isEmpty && current.allSatisfy { $0.previousAllocatedSize != nil }
+            let previousRepresented = current.reduce(Int64(0)) { $0 + ($1.previousAllocatedSize ?? 0) }
+            let previousGrouped = everyRowMatched
+                ? entry.previousAllocatedSize.map { max(0, $0 - previousRepresented) }
+                : nil
+            entries.append(
+                StorageEntry(
+                    scanID: entry.scanID,
+                    path: entry.path + "/.wherethegbs-grouped-small-files",
+                    parentPath: entry.path,
+                    name: PrivacyRules.isPrivateRoot(entry.path) ? "Contenu personnel non détaillé" : "Petits éléments regroupés",
+                    kind: .aggregate,
+                    logicalSize: groupedLogical,
+                    allocatedSize: groupedAllocated,
+                    modificationDate: nil,
+                    isPackage: false,
+                    isHidden: false,
+                    readError: nil,
+                    previousAllocatedSize: previousGrouped
+                )
             )
-        )
-        return entries.sorted {
+        }
+        entries.sort {
             if $0.allocatedSize == $1.allocatedSize { return $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             return $0.allocatedSize > $1.allocatedSize
         }
+        return entries + removed
     }
 
     func deleteSelectedScan() async {
@@ -262,6 +353,21 @@ final class AppModel: ObservableObject {
         return count == 0 ? "Aucun cloud" : "Clouds : \(count)/\(cloudProviders.count)"
     }
 
+    /// Compacts the history and empties its write-ahead log in the background.
+    private func runMaintenance() {
+        guard let database, maintenanceTask == nil else { return }
+        maintenanceTask = Task { [weak self] in
+            let result = await Task.detached(priority: .utility) {
+                Result { try database.performMaintenance() }
+            }.value
+            guard let self else { return }
+            if case .failure(let error) = result {
+                errorMessage = error.localizedDescription
+            }
+            maintenanceTask = nil
+        }
+    }
+
     private func refreshCloudProviders() {
         let cloudRoot = URL(fileURLWithPath: NSHomeDirectory())
             .appendingPathComponent("Library/CloudStorage", isDirectory: true)
@@ -285,22 +391,12 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func chooseDefaultComparison() {
-        guard let selectedScanID,
-              let selectedIndex = scans.firstIndex(where: { $0.id == selectedScanID }) else {
-            comparisonScanID = nil
+    /// Keeps a valid reference, or picks the most recent compatible earlier scan.
+    private func ensureValidComparison() {
+        let candidates = compatibleComparisonScans
+        if let comparisonScanID, candidates.contains(where: { $0.id == comparisonScanID }) {
             return
         }
-        if let comparisonScanID,
-           comparisonScanID != selectedScanID,
-           compatibleComparisonScans.contains(where: { $0.id == comparisonScanID }) {
-            return
-        }
-        let currentScope = scans[selectedIndex].includedCloudProviders
-        comparisonScanID = scans.dropFirst(selectedIndex + 1).first(where: {
-            $0.status == .completed
-                && $0.includedCloudProviders == currentScope
-                && $0.hadFullDiskAccess == scans[selectedIndex].hadFullDiskAccess
-        })?.id
+        comparisonScanID = candidates.first?.id
     }
 }

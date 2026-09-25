@@ -17,7 +17,19 @@ enum StorageStyle {
     }
 
     static func size(_ bytes: Int64) -> String {
-        bytes < 0 ? "Non mesuré" : ByteCount.string(bytes)
+        ByteCount.string(bytes)
+    }
+
+    /// Excluded clouds are stored with a size of zero: they were not measured.
+    static func size(of entry: StorageEntry) -> String {
+        if !entry.isMeasured { return "Non mesuré" }
+        if entry.isRemoved { return "—" }
+        return ByteCount.string(entry.allocatedSize)
+    }
+
+    /// Size in the other scan of an item recorded in only one of them.
+    static func belowThreshold(_ threshold: Int64) -> String {
+        threshold > 0 ? "< \(ByteCount.string(threshold))" : "—"
     }
 
     static func fraction(_ bytes: Int64, of total: Int64) -> Double {

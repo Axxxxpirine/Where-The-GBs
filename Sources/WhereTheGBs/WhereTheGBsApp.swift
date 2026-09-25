@@ -5,7 +5,8 @@ struct WhereTheGBsApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup {
+        // One window: every view shares the same scan, selection and analysis.
+        Window("Where The GBs?", id: "main") {
             ContentView()
                 .environmentObject(model)
         }

@@ -23,7 +23,7 @@ let package = Package(
         ),
         .testTarget(
             name: "WhereTheGBsTests",
-            dependencies: ["WhereTheGBs"],
+            dependencies: ["WhereTheGBs", "CSQLite"],
             path: "Tests/WhereTheGBsTests"
         )
     ],

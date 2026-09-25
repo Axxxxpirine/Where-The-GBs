@@ -43,7 +43,7 @@ struct RenderUIPreviews {
             } else {
                 try writer.insert(entry(root + "/Users/demo/Movies/Export-final.mov", parent: root + "/Users", name: "Export-final.mov", size: 2 * gb, kind: .file))
             }
-            try writer.insert(entry(root + "/Users/demo/Library/CloudStorage/Drive", parent: root + "/Users", name: "Drive — cloud exclu", size: -1, kind: .excludedCloud))
+            try writer.insert(entry(root + "/Users/demo/Library/CloudStorage/Drive", parent: root + "/Users", name: "Drive — cloud exclu", size: 0, kind: .excludedCloud))
             try writer.finish(scanID: id, status: .completed, itemCount: 284_512, errorCount: 8, excludedCloudCount: 2)
         }
 

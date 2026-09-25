@@ -21,11 +21,27 @@ struct ScanRecord: Identifiable, Hashable, Sendable {
     let excludedCloudCount: Int
     let includedCloudProviders: [String]
     let hadFullDiskAccess: Bool
+    /// Measurement rules evolve; scans from different engines are never compared.
+    var engineVersion: Int = DiskScanner.engineVersion
+    /// Items below this size are counted in their folder without being stored.
+    var minimumRecordedSize: Int64 = DiskScanner.defaultMinimumRecordedFileSize
 
     var scopeDescription: String {
         includedCloudProviders.isEmpty
             ? "Sans stockage cloud"
             : includedCloudProviders.joined(separator: ", ")
+    }
+
+    var usesCurrentEngine: Bool { engineVersion == DiskScanner.engineVersion }
+
+    func isComparable(with other: ScanRecord) -> Bool {
+        status == .completed
+            && other.status == .completed
+            && id != other.id
+            && rootPath == other.rootPath
+            && engineVersion == other.engineVersion
+            && includedCloudProviders == other.includedCloudProviders
+            && hadFullDiskAccess == other.hadFullDiskAccess
     }
 }
 
@@ -70,17 +86,26 @@ struct StorageEntry: Identifiable, Hashable, Sendable {
     let isHidden: Bool
     let readError: String?
     var previousAllocatedSize: Int64?
+    /// Bytes this file shares with APFS clones: they occupy the disk only once.
+    var sharedSize: Int64 = 0
+    /// Present in the reference scan only: gone, or now below the recording threshold.
+    var isRemoved = false
 
     var delta: Int64? {
         previousAllocatedSize.map { allocatedSize - $0 }
     }
 
     var isDirectory: Bool { kind == .directory }
+    var canExpand: Bool { isDirectory && !isRemoved }
+    var canReveal: Bool { kind != .aggregate && !isRemoved }
+    var isMeasured: Bool { kind != .excludedCloud }
 }
 
 struct StorageChange: Identifiable, Hashable, Sendable {
     var id: String { path }
 
+    /// `added` and `removed` mean the item is recorded in one scan only: it may also
+    /// have been below the recording threshold in the other one.
     enum State: String, Sendable {
         case added
         case removed
@@ -93,6 +118,7 @@ struct StorageChange: Identifiable, Hashable, Sendable {
     let currentSize: Int64
     let previousSize: Int64
     let state: State
+    var sharedSize: Int64 = 0
 
     var delta: Int64 { currentSize - previousSize }
 }

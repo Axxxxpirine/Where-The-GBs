@@ -54,7 +54,8 @@ struct EvolutionView: View {
                 Divider()
                 HStack(spacing: 8) {
                     Image(systemName: "info.circle")
-                    Text("Jusqu’à 500 variations. Les dossiers incluent leurs enfants : les lignes ne s’additionnent pas.")
+                    Text("Jusqu’à 500 variations. Les dossiers incluent leurs enfants : les lignes ne s’additionnent pas. « Apparu » ou « Disparu » : élément nouveau ou supprimé, ou trop petit pour être enregistré dans l’autre relevé.")
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
                 .font(.caption).foregroundStyle(StorageStyle.secondaryText)
@@ -78,7 +79,7 @@ struct EvolutionView: View {
             ScanPicker(title: "Référence", scans: model.compatibleComparisonScans, selection: $model.comparisonScanID)
                 .frame(maxWidth: 350)
             Image(systemName: "arrow.right").foregroundStyle(StorageStyle.secondaryText).accessibilityHidden(true)
-            ScanPicker(title: "Relevé observé", scans: model.scans.filter { $0.status == .completed }, selection: $model.selectedScanID)
+            ScanPicker(title: "Relevé observé", scans: model.completedScans, selection: $model.selectedScanID)
                 .frame(maxWidth: 370)
             Spacer(minLength: 0)
         }
@@ -104,6 +105,22 @@ struct EvolutionView: View {
         .background(StorageStyle.chrome)
     }
 
+    private func stateLabel(_ state: StorageChange.State) -> String {
+        switch state {
+        case .added: "Apparu"
+        case .removed: "Disparu"
+        case .changed: "Modifié"
+        }
+    }
+
+    private func stateHelp(_ state: StorageChange.State) -> String {
+        switch state {
+        case .added: "Absent du relevé de référence : élément nouveau, ou trop petit pour y être enregistré."
+        case .removed: "Absent du relevé observé : élément supprimé ou déplacé, ou devenu trop petit pour être enregistré."
+        case .changed: "Présent dans les deux relevés."
+        }
+    }
+
     private var changesTable: some View {
         Table(filteredChanges, selection: $selectedChange) {
             TableColumn("Dossier ou fichier") { change in
@@ -113,6 +130,11 @@ struct EvolutionView: View {
                         Text(change.name).lineLimit(1).truncationMode(.middle)
                         Text(change.path).font(.caption).foregroundStyle(StorageStyle.secondaryText)
                             .lineLimit(1).truncationMode(.middle)
+                        if change.sharedSize > 0 {
+                            Label("Dont \(ByteCount.string(change.sharedSize)) partagés avec un clone", systemImage: "square.on.square")
+                                .font(.caption).foregroundStyle(StorageStyle.secondaryText)
+                                .help("Copie APFS : ces blocs sont déjà comptés pour un autre fichier et n’occupent le disque qu’une fois.")
+                        }
                     }
                 }
                 .padding(.vertical, 5)
@@ -124,17 +146,22 @@ struct EvolutionView: View {
             }
             .width(min: 220, ideal: 420)
             TableColumn("État") { change in
-                Text(change.state == .added ? "Ajouté" : change.state == .removed ? "Disparu" : "Modifié")
+                Text(stateLabel(change.state))
                     .font(.callout).foregroundStyle(StorageStyle.secondaryText)
+                    .help(stateHelp(change.state))
             }
-            .width(75)
+            .width(80)
             TableColumn("Avant") { change in
-                Text(change.state == .added ? "—" : StorageStyle.size(change.previousSize))
+                Text(change.state == .added
+                    ? StorageStyle.belowThreshold(model.comparisonScan?.minimumRecordedSize ?? 0)
+                    : StorageStyle.size(change.previousSize))
                     .monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(100)
             TableColumn("Après") { change in
-                Text(change.state == .removed ? "—" : StorageStyle.size(change.currentSize))
+                Text(change.state == .removed
+                    ? StorageStyle.belowThreshold(model.selectedScan?.minimumRecordedSize ?? 0)
+                    : StorageStyle.size(change.currentSize))
                     .monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(100)

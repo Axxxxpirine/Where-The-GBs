@@ -35,6 +35,9 @@ struct HistoryView: View {
                             if scan.excludedCloudCount > 0 {
                                 Text("\(scan.excludedCloudCount.formatted()) clouds exclus")
                             }
+                            if !scan.usesCurrentEngine {
+                                Text("Ancien moteur, non comparable aux nouveaux relevés")
+                            }
                         }
                         .font(.caption).foregroundStyle(StorageStyle.secondaryText)
                     }

@@ -34,15 +34,20 @@ struct InspectorView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(StorageStyle.size(entry.allocatedSize))
+                            Text(entry.isRemoved ? StorageStyle.size(entry.previousAllocatedSize ?? 0) : StorageStyle.size(of: entry))
                                 .font(.system(size: 25, weight: .semibold)).monospacedDigit()
                                 .textSelection(.enabled)
-                            Text(entry.kind == .excludedCloud ? "Contenu exclu de cette analyse" : "Sur le disque")
+                            Text(sizeCaption(for: entry))
                                 .font(.callout).foregroundStyle(StorageStyle.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        if entry.kind != .excludedCloud {
+                        if entry.isMeasured && !entry.isRemoved {
                             VStack(spacing: 10) {
                                 detail("Taille logique", StorageStyle.size(entry.logicalSize))
+                                if entry.sharedSize > 0 {
+                                    detail("Partagé avec un clone", StorageStyle.size(entry.sharedSize))
+                                        .help("Copie APFS, par exemple avec Dupliquer dans le Finder : ces blocs appartiennent aussi à un autre fichier et n’occupent le disque qu’une fois.")
+                                }
                                 if let delta = entry.delta {
                                     HStack {
                                         Text("Évolution").foregroundStyle(StorageStyle.secondaryText)
@@ -74,7 +79,7 @@ struct InspectorView: View {
                                 .font(.callout.monospaced()).foregroundStyle(StorageStyle.secondaryText)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
-                            if entry.kind != .aggregate {
+                            if entry.canReveal {
                                 Button("Afficher dans le Finder", systemImage: "folder") { model.reveal(entry.path) }
                                     .padding(.top, 4)
                             }
@@ -100,7 +105,11 @@ struct InspectorView: View {
     @ViewBuilder
     private func explanation(for entry: StorageEntry) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if entry.kind == .aggregate {
+            if entry.kind == .aggregate, let parent = entry.parentPath, PrivacyRules.isPrivateRoot(parent) {
+                Text(PrivacyRules.explanation.title).font(.headline)
+                Text(PrivacyRules.explanation.deletionImpact)
+                    .foregroundStyle(StorageStyle.secondaryText)
+            } else if entry.kind == .aggregate {
                 Text("Petits éléments regroupés").font(.headline)
                 Text("Cette ligne additionne les petits fichiers et dossiers directement contenus ici. Ils sont comptés dans la taille, mais ne sont pas enregistrés individuellement dans l’historique afin de garder les analyses rapides et compactes.")
                     .foregroundStyle(StorageStyle.secondaryText)
@@ -124,6 +133,14 @@ struct InspectorView: View {
         }
         .font(.callout)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func sizeCaption(for entry: StorageEntry) -> String {
+        if !entry.isMeasured { return "Contenu exclu de cette analyse" }
+        if entry.isRemoved {
+            return "Dans le relevé de référence. Absent de celui-ci : supprimé, déplacé ou devenu trop petit pour être enregistré."
+        }
+        return "Sur le disque"
     }
 
     private func detail(_ label: String, _ value: String) -> some View {

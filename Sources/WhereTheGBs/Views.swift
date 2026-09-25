@@ -32,7 +32,10 @@ struct ContentView: View {
                 scanProgress
             }
             Divider()
-            if model.scans.isEmpty && !model.isScanning {
+            if !model.hasLoadedHistory {
+                ProgressView("Chargement de l’historique…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.scans.isEmpty && !model.isScanning {
                 emptyState
             } else if model.scans.isEmpty {
                 ContentUnavailableView("Analyse en cours", systemImage: "internaldrive", description: Text("Les dossiers apparaîtront à la fin du relevé. Tu peux annuler l’analyse à tout moment."))
@@ -53,12 +56,6 @@ struct ContentView: View {
         .frame(minWidth: 980, minHeight: 680)
         .background(StorageStyle.canvas)
         .task { await model.start() }
-        .onChange(of: model.selectedScanID) { _, _ in
-            Task { await model.reloadSelection() }
-        }
-        .onChange(of: model.comparisonScanID) { _, _ in
-            Task { await model.reloadSelection() }
-        }
         .alert("Impossible de terminer l’opération", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
@@ -81,7 +78,7 @@ struct ContentView: View {
                 .fixedSize()
             if model.isScanning {
                 Button("Annuler l’analyse", role: .cancel) { model.cancelScan() }
-            } else if !model.fullDiskAccessLikelyGranted {
+            } else if !model.hasFullDiskAccess {
                 Button("Autoriser l’accès", systemImage: "lock.open") {
                     model.openFullDiskAccessSettings()
                 }
@@ -90,7 +87,7 @@ struct ContentView: View {
             } else {
                 Button("Analyser le disque", systemImage: "arrow.clockwise") { model.startScan() }
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut("r", modifiers: [.command])
+                    .help("Analyser le disque (⌘R)")
             }
         }
         .controlSize(.large)
@@ -176,10 +173,10 @@ struct ContentView: View {
 
     private var emptyState: some View {
         ContentUnavailableView {
-            Label(model.fullDiskAccessLikelyGranted ? "Où sont tes Go ?" : "Autorise l’accès à ton disque", systemImage: model.fullDiskAccessLikelyGranted ? "internaldrive" : "lock.open")
+            Label(model.hasFullDiskAccess ? "Où sont tes Go ?" : "Autorise l’accès à ton disque", systemImage: model.hasFullDiskAccess ? "internaldrive" : "lock.open")
                 .foregroundStyle(Color(nsColor: .labelColor))
         } description: {
-            if model.fullDiskAccessLikelyGranted {
+            if model.hasFullDiskAccess {
                 Text("Une première analyse te montre ce qui occupe le disque. Elle devient ta référence pour comprendre les prochaines variations.")
                     .foregroundStyle(StorageStyle.secondaryText)
             } else {
@@ -188,7 +185,7 @@ struct ContentView: View {
             }
         } actions: {
             VStack(spacing: 16) {
-                if model.fullDiskAccessLikelyGranted {
+                if model.hasFullDiskAccess {
                     Button("Lancer la première analyse", systemImage: "magnifyingglass") { model.startScan() }
                         .buttonStyle(.borderedProminent)
                 } else {
@@ -263,7 +260,7 @@ struct OccupiedSpaceView: View {
                     Divider()
                 }
                 HStack(spacing: 12) {
-                    ScanPicker(title: "Relevé", scans: model.scans.filter { $0.status == .completed }, selection: $model.selectedScanID)
+                    ScanPicker(title: "Relevé", scans: model.completedScans, selection: $model.selectedScanID)
                         .frame(maxWidth: 310)
                     Spacer(minLength: 0)
                     Text("Du plus lourd au plus léger").font(.caption).foregroundStyle(StorageStyle.secondaryText)
@@ -323,7 +320,12 @@ struct OccupiedSpaceView: View {
                     Spacer(minLength: 0)
                 }
             }
-            Text("Moins de 8 Mo : éléments regroupés dans leur dossier.")
+            if let scan = model.selectedScan {
+                Text("Moins de \(ByteCount.string(scan.minimumRecordedSize)) : éléments regroupés dans leur dossier.")
+                if !scan.usesCurrentEngine {
+                    Label("Relevé d’une version précédente du moteur : il n’est pas comparé aux nouveaux relevés.", systemImage: "clock.arrow.circlepath")
+                }
+            }
         }
         .font(.caption).foregroundStyle(StorageStyle.secondaryText)
         .padding(.horizontal, StorageStyle.pageInset).padding(.vertical, 10)
@@ -348,7 +350,7 @@ struct EntryDisclosureRow: View {
 
     var body: some View {
         Group {
-            if entry.isDirectory {
+            if entry.canExpand {
                 DisclosureGroup(isExpanded: $isExpanded) {
                     if isLoading {
                         HStack(spacing: 8) {
@@ -380,7 +382,7 @@ struct EntryDisclosureRow: View {
         }
         .tag(entry)
         .contextMenu {
-            if entry.kind != .aggregate {
+            if entry.canReveal {
                 Button("Afficher dans le Finder") { model.reveal(entry.path) }
             }
         }
@@ -413,7 +415,11 @@ struct EntryRow: View {
                 .accessibilityHidden(true)
             Text(entry.name.isEmpty ? entry.path : entry.name)
                 .lineLimit(1).truncationMode(.middle)
-                .help(entry.path)
+                .foregroundStyle(entry.isRemoved && !isSelected ? StorageStyle.secondaryText : Color.primary)
+                .help(entry.isRemoved ? "\(entry.path)\nAbsent de ce relevé : supprimé, déplacé ou devenu trop petit pour être enregistré." : entry.path)
+            if entry.isRemoved {
+                Text("Disparu").font(.caption).foregroundStyle(StorageStyle.secondaryText)
+            }
             if entry.readError != nil && entry.kind != .excludedCloud {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(isSelected ? Color.primary : StorageStyle.growth)
@@ -423,12 +429,12 @@ struct EntryRow: View {
             Spacer(minLength: 8)
             if let delta = entry.delta, delta != 0 {
                 DeltaLabel(bytes: delta, isSelected: isSelected).font(.caption)
-            } else if entry.allocatedSize >= 0 {
+            } else if entry.isMeasured && !entry.isRemoved {
                 SizeBar(fraction: StorageStyle.fraction(entry.allocatedSize, of: parentSize), tint: isSelected ? .primary : .accentColor)
                     .frame(width: 52)
                     .help("\(Int(StorageStyle.fraction(entry.allocatedSize, of: parentSize) * 100)) % du dossier parent, ou du volume à la racine")
             }
-            Text(StorageStyle.size(entry.allocatedSize))
+            Text(StorageStyle.size(of: entry))
                 .monospacedDigit().fontWeight(.medium)
                 .frame(width: 100, alignment: .trailing)
         }

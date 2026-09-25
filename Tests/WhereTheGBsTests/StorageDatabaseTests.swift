@@ -1,0 +1,157 @@
+import CSQLite
+import Foundation
+import XCTest
+@testable import WhereTheGBs
+
+final class StorageDatabaseTests: XCTestCase {
+    private var temporary: URL!
+    private var url: URL { temporary.appendingPathComponent("history.sqlite") }
+
+    override func setUpWithError() throws {
+        temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WhereTheGBsTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: temporary)
+    }
+
+    func testSchema2HistoryIsMigratedWithoutPrivateDetails() throws {
+        let kept = UUID()
+        try rawExecute("""
+        CREATE TABLE scans (
+            id TEXT PRIMARY KEY, started_at REAL NOT NULL, finished_at REAL,
+            root_path TEXT NOT NULL, volume_name TEXT NOT NULL,
+            total_capacity INTEGER NOT NULL DEFAULT 0, free_space INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL, item_count INTEGER NOT NULL DEFAULT 0,
+            error_count INTEGER NOT NULL DEFAULT 0, excluded_cloud_count INTEGER NOT NULL DEFAULT 0,
+            included_cloud_providers TEXT NOT NULL DEFAULT '', full_disk_access INTEGER NOT NULL DEFAULT 0,
+            engine_version INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE entries (
+            scan_id TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+            path TEXT NOT NULL, parent_path TEXT, name TEXT NOT NULL, kind TEXT NOT NULL,
+            logical_size INTEGER NOT NULL DEFAULT 0, allocated_size INTEGER NOT NULL DEFAULT 0,
+            modified_at REAL, is_package INTEGER NOT NULL DEFAULT 0, is_hidden INTEGER NOT NULL DEFAULT 0,
+            read_error TEXT, PRIMARY KEY (scan_id, path)
+        );
+        CREATE INDEX entries_parent_idx ON entries(scan_id, parent_path, allocated_size DESC);
+        INSERT INTO scans VALUES ('\(kept.uuidString)', 100, 200, '/R', 'Disque', 1000, 400, 'completed', 5, 0, 0, '', 1, 2);
+        INSERT INTO scans VALUES ('\(UUID().uuidString)', 50, 60, '/R', 'Disque', 1000, 500, 'completed', 5, 0, 0, '', 1, 1);
+        INSERT INTO entries VALUES
+            ('\(kept.uuidString)', '/R', NULL, 'Disque', 'directory', 600, 600, NULL, 0, 0, NULL),
+            ('\(kept.uuidString)', '/R/Users', '/R', 'Users', 'directory', 600, 600, NULL, 0, 0, NULL),
+            ('\(kept.uuidString)', '/R/Users/joey', '/R/Users', 'joey', 'directory', 600, 600, NULL, 0, 0, NULL),
+            ('\(kept.uuidString)', '/R/Users/joey/Library', '/R/Users/joey', 'Library', 'directory', 600, 600, NULL, 0, 0, NULL),
+            ('\(kept.uuidString)', '/R/Users/joey/Library/Messages', '/R/Users/joey/Library', 'Messages', 'directory', 500, 500, NULL, 0, 0, NULL),
+            ('\(kept.uuidString)', '/R/Users/joey/Library/Messages/secret.jpg', '/R/Users/joey/Library/Messages', 'secret.jpg', 'file', 500, 500, 10, 0, 0, NULL);
+        """)
+
+        let database = try StorageDatabase(url: url)
+        let scans = try database.scans()
+        XCTAssertEqual(scans.map(\.id), [kept], "Scans from the first engine stay discarded")
+        XCTAssertEqual(scans.first?.engineVersion, 2)
+        XCTAssertEqual(scans.first?.minimumRecordedSize, 8 * 1_024 * 1_024)
+        XCTAssertFalse(scans.first?.usesCurrentEngine ?? true)
+
+        let root = try XCTUnwrap(database.children(scanID: kept, parentPath: nil, comparedWith: nil).first)
+        XCTAssertEqual(root.name, "Disque")
+        XCTAssertEqual(root.allocatedSize, 600)
+        let messages = try XCTUnwrap(database.children(scanID: kept, parentPath: "/R/Users/joey/Library", comparedWith: nil).first)
+        XCTAssertEqual(messages.allocatedSize, 500)
+        XCTAssertTrue(try database.children(scanID: kept, parentPath: messages.path, comparedWith: nil).isEmpty)
+        XCTAssertEqual(try rawInteger("SELECT count(*) FROM paths WHERE path LIKE '%secret%';"), 0)
+        XCTAssertEqual(try rawInteger("SELECT count(*) FROM sqlite_master WHERE name LIKE 'legacy_%';"), 0)
+    }
+
+    func testDeletingAScanReleasesItsSpace() throws {
+        let database = try StorageDatabase(url: url)
+        let first = try addScan(to: database, paths: (0..<2_000).map { "/R/first-\($0)" })
+        let second = try addScan(to: database, paths: ["/R/shared"])
+        let sizeBefore = try fileSize(url)
+
+        try database.deleteScan(id: first)
+
+        XCTAssertEqual(try database.scans().map(\.id), [second])
+        XCTAssertEqual(try rawInteger("SELECT count(*) FROM paths;"), 2, "Only the remaining scan’s paths are kept")
+        XCTAssertEqual(try rawInteger("PRAGMA freelist_count;"), 0)
+        XCTAssertLessThan(try fileSize(url), sizeBefore)
+        XCTAssertEqual(try fileSize(URL(fileURLWithPath: url.path + "-wal")), 0)
+    }
+
+    func testMaintenanceEmptiesTheWriteAheadLog() throws {
+        let database = try StorageDatabase(url: url)
+        _ = try addScan(to: database, paths: (0..<2_000).map { "/R/item-\($0)" })
+
+        try database.performMaintenance()
+
+        XCTAssertEqual(try fileSize(URL(fileURLWithPath: url.path + "-wal")), 0)
+    }
+
+    func testHistoryIsReadableByTheAccountOnly() throws {
+        _ = try StorageDatabase(url: url)
+        let permissions = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int)
+        XCTAssertEqual(permissions & 0o077, 0)
+    }
+
+    private func addScan(to database: StorageDatabase, paths: [String]) throws -> UUID {
+        let id = UUID()
+        let writer = try database.createWriter()
+        try writer.begin(ScanRecord(
+            id: id, startedAt: Date(), finishedAt: nil, rootPath: "/R", volumeName: "Disque",
+            totalCapacity: 1_000, freeSpace: 500, status: .running, itemCount: 0, errorCount: 0,
+            excludedCloudCount: 0, includedCloudProviders: [], hadFullDiskAccess: true
+        ))
+        try writer.insert(entry(id, path: "/R", parent: nil))
+        for path in paths {
+            try writer.insert(entry(id, path: path, parent: "/R"))
+        }
+        try writer.finish(scanID: id, status: .completed, itemCount: paths.count, errorCount: 0, excludedCloudCount: 0)
+        return id
+    }
+
+    private func entry(_ scanID: UUID, path: String, parent: String?) -> StorageEntry {
+        StorageEntry(
+            scanID: scanID, path: path, parentPath: parent, name: (path as NSString).lastPathComponent,
+            kind: .directory, logicalSize: 1, allocatedSize: 1, modificationDate: nil,
+            isPackage: false, isHidden: false, readError: nil, previousAllocatedSize: nil
+        )
+    }
+
+    private func fileSize(_ url: URL) throws -> Int {
+        guard FileManager.default.fileExists(atPath: url.path) else { return 0 }
+        return try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int)
+    }
+
+    private func withRawConnection<T>(_ body: (OpaquePointer?) throws -> T) throws -> T {
+        var connection: OpaquePointer?
+        guard sqlite3_open(url.path, &connection) == SQLITE_OK else {
+            throw DatabaseError.open(String(cString: sqlite3_errmsg(connection)))
+        }
+        defer { sqlite3_close(connection) }
+        return try body(connection)
+    }
+
+    private func rawExecute(_ sql: String) throws {
+        try withRawConnection { connection in
+            var error: UnsafeMutablePointer<CChar>?
+            guard sqlite3_exec(connection, sql, nil, nil, &error) == SQLITE_OK else {
+                defer { sqlite3_free(error) }
+                throw DatabaseError.execution(error.map { String(cString: $0) } ?? "")
+            }
+        }
+    }
+
+    private func rawInteger(_ sql: String) throws -> Int64 {
+        try withRawConnection { connection in
+            var statement: OpaquePointer?
+            guard sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK else {
+                throw DatabaseError.statement(String(cString: sqlite3_errmsg(connection)))
+            }
+            defer { sqlite3_finalize(statement) }
+            guard sqlite3_step(statement) == SQLITE_ROW else { return 0 }
+            return sqlite3_column_int64(statement, 0)
+        }
+    }
+}
