@@ -41,6 +41,14 @@ Le menu **Clouds** contrôle les fournisseurs présents dans `~/Library/CloudSto
 
 Le premier relevé fiable devient le point de référence. Il permet d’explorer l’état actuel. Après une période de travail ou une baisse inattendue de l’espace libre, relancer l’analyse avec la même sélection de clouds alimente l’onglet **Évolution**. Les relevés ayant des sélections cloud différentes ne sont pas proposés ensemble, afin d’éviter de fausses variations.
 
+## Exporter pour INIA
+
+Le menu **Exporter** propose le relevé sélectionné avec sa référence compatible, ou tout l’historique. Le raccourci **⇧⌘E** exporte le relevé et sa référence. Choisir un emplacement, puis joindre le fichier `.json` à la conversation avec INIA.
+
+L’export contient tous les éléments enregistrés des relevés choisis, même ceux qui ne sont pas affichés à l’écran : chemins, tailles en octets, dates, erreurs de lecture, clouds et règles de mesure. Il inclut des notes d’interprétation pour éviter de compter deux fois les dossiers et leurs enfants, ou de confondre un élément non mesuré avec un élément vide. Les valeurs brutes de chaque relevé permettent de calculer les évolutions.
+
+Les noms et chemins sont conservés ; le contenu des fichiers n’est pas exporté. Aucun envoi automatique n’est effectué. Le JSON est écrit en arrière-plan, avec des permissions limitées au compte utilisateur. Un export interrompu ne remplace pas un fichier existant par un fichier partiel.
+
 ## Développement
 
 ```sh

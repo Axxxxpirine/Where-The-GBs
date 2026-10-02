@@ -56,6 +56,14 @@ struct ContentView: View {
         .frame(minWidth: 980, minHeight: 680)
         .background(StorageStyle.canvas)
         .task { await model.start() }
+        .alert("Export terminé", isPresented: Binding(
+            get: { model.exportMessage != nil },
+            set: { if !$0 { model.exportMessage = nil } }
+        )) {
+            Button("OK") { model.exportMessage = nil }
+        } message: {
+            Text(model.exportMessage ?? "")
+        }
         .alert("Impossible de terminer l’opération", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
@@ -74,6 +82,14 @@ struct ContentView: View {
                     .font(.callout).foregroundStyle(StorageStyle.secondaryText)
             }
             Spacer(minLength: 16)
+            Menu {
+                Button("Le relevé et sa référence…") { model.exportScans() }
+                Button("Tout l’historique…") { model.exportScans(allHistory: true) }
+            } label: {
+                Label(model.isExporting ? "Export en cours…" : "Exporter", systemImage: "square.and.arrow.up")
+            }
+            .disabled(!model.canExport)
+            .help("Enregistrer les données au format JSON pour INIA")
             cloudMenu
                 .fixedSize()
             if model.isScanning {
@@ -87,6 +103,7 @@ struct ContentView: View {
             } else {
                 Button("Analyser le disque", systemImage: "arrow.clockwise") { model.startScan() }
                     .buttonStyle(.borderedProminent)
+                    .disabled(model.isExporting)
                     .help("Analyser le disque (⌘R)")
             }
         }

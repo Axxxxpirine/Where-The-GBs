@@ -95,6 +95,49 @@ final class StorageDatabaseTests: XCTestCase {
         XCTAssertEqual(permissions & 0o077, 0)
     }
 
+    func testExportContainsAllSelectedEntriesAndMetadata() throws {
+        let database = try StorageDatabase(url: url)
+        let first = try addScan(to: database, paths: ["/R/écrit \"test\"\n.json"])
+        let second = try addScan(to: database, paths: (0..<700).map { "/R/item-\($0)" })
+        _ = try addScan(to: database, paths: ["/R/not-exported"])
+        let destination = temporary.appendingPathComponent("export.json")
+        try database.exportJSON(to: destination, scanIDs: [second, first], selectedScanID: second, referenceScanID: first)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: destination)) as? [String: Any])
+        let metadata = try XCTUnwrap(json["metadata"] as? [String: Any])
+        XCTAssertEqual(metadata["sizeUnit"] as? String, "bytes")
+        XCTAssertEqual(metadata["referenceScanID"] as? String, first.uuidString)
+        let scans = try XCTUnwrap(json["scans"] as? [[String: Any]])
+        XCTAssertEqual(scans.count, 2)
+        let entries = try XCTUnwrap(scans[0]["entries"] as? [[String: Any]])
+        XCTAssertEqual(entries.count, 701)
+        XCTAssertEqual(entries.first?["allocatedSize"] as? Int, 1)
+        let record = try XCTUnwrap(scans[0]["record"] as? [String: Any])
+        XCTAssertEqual(record["minimumRecordedSize"] as? Int64, DiskScanner.defaultMinimumRecordedFileSize)
+        XCTAssertNotNil(ISO8601DateFormatter().date(from: try XCTUnwrap(record["startedAt"] as? String)))
+        let previousEntries = try XCTUnwrap(scans[1]["entries"] as? [[String: Any]])
+        XCTAssertEqual(previousEntries.last?["path"] as? String, "/R/écrit \"test\"\n.json")
+        let permissions = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: destination.path)[.posixPermissions] as? Int)
+        XCTAssertEqual(permissions & 0o077, 0)
+    }
+
+    func testFailedExportPreservesExistingDestinationAndCleansTemporaryFile() throws {
+        let database = try StorageDatabase(url: url)
+        let id = try addScan(to: database, paths: [])
+        let record = try XCTUnwrap(database.scans().first)
+        let destination = temporary.appendingPathComponent("export.json")
+        let original = Data("existing file".utf8)
+        try original.write(to: destination)
+        XCTAssertThrowsError(try ScanExport.write(to: destination, scans: [record], selectedScanID: id, referenceScanID: nil) { _, _ in
+            throw CocoaError(.fileReadUnknown)
+        })
+        XCTAssertEqual(try Data(contentsOf: destination), original)
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: temporary.path).contains { $0.hasSuffix(".tmp") })
+        XCTAssertThrowsError(try database.exportJSON(to: destination, scanIDs: [UUID()], selectedScanID: nil, referenceScanID: nil))
+        XCTAssertEqual(try Data(contentsOf: destination), original)
+        try database.exportJSON(to: destination, scanIDs: [id], selectedScanID: id, referenceScanID: nil)
+        XCTAssertNoThrow(try JSONSerialization.jsonObject(with: Data(contentsOf: destination)))
+    }
+
     private func addScan(to database: StorageDatabase, paths: [String]) throws -> UUID {
         let id = UUID()
         let writer = try database.createWriter()

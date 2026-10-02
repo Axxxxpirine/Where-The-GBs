@@ -57,7 +57,7 @@ struct HistoryView: View {
                     .font(.callout).foregroundStyle(StorageStyle.secondaryText)
                 Spacer()
                 Button("Supprimer le relevé…", role: .destructive) { scanToDelete = model.selectedScan }
-                    .disabled(model.selectedScanID == nil || model.isScanning)
+                    .disabled(model.selectedScanID == nil || model.isScanning || model.isExporting)
             }
             .padding(StorageStyle.pageInset)
             .background(StorageStyle.chrome)

@@ -60,46 +60,48 @@ final class StorageDatabase: @unchecked Sendable {
     }
 
     func scans() throws -> [ScanRecord] {
-        try queue.sync {
-            let sql = """
-            SELECT id, started_at, finished_at, root_path, volume_name,
-                   total_capacity, free_space, status, item_count, error_count,
-                   excluded_cloud_count, included_cloud_providers, full_disk_access,
-                   engine_version, minimum_recorded_size
-            FROM scans
-            ORDER BY started_at DESC;
-            """
-            let statement = try Self.prepare(connection, sql)
-            defer { sqlite3_finalize(statement) }
-            var result: [ScanRecord] = []
-            while sqlite3_step(statement) == SQLITE_ROW {
-                guard let id = UUID(uuidString: Self.text(statement, 0)) else { continue }
-                result.append(
-                    ScanRecord(
-                        id: id,
-                        startedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)),
-                        finishedAt: sqlite3_column_type(statement, 2) == SQLITE_NULL
-                            ? nil
-                            : Date(timeIntervalSince1970: sqlite3_column_double(statement, 2)),
-                        rootPath: Self.text(statement, 3),
-                        volumeName: Self.text(statement, 4),
-                        totalCapacity: sqlite3_column_int64(statement, 5),
-                        freeSpace: sqlite3_column_int64(statement, 6),
-                        status: ScanRecord.Status(rawValue: Self.text(statement, 7)) ?? .failed,
-                        itemCount: Int(sqlite3_column_int64(statement, 8)),
-                        errorCount: Int(sqlite3_column_int64(statement, 9)),
-                        excludedCloudCount: Int(sqlite3_column_int64(statement, 10)),
-                        includedCloudProviders: Self.text(statement, 11)
-                            .split(separator: "\n")
-                            .map(String.init),
-                        hadFullDiskAccess: sqlite3_column_int(statement, 12) != 0,
-                        engineVersion: Int(sqlite3_column_int64(statement, 13)),
-                        minimumRecordedSize: sqlite3_column_int64(statement, 14)
-                    )
+        try queue.sync { try readScans() }
+    }
+
+    private func readScans() throws -> [ScanRecord] {
+        let sql = """
+        SELECT id, started_at, finished_at, root_path, volume_name,
+               total_capacity, free_space, status, item_count, error_count,
+               excluded_cloud_count, included_cloud_providers, full_disk_access,
+               engine_version, minimum_recorded_size
+        FROM scans
+        ORDER BY started_at DESC;
+        """
+        let statement = try Self.prepare(connection, sql)
+        defer { sqlite3_finalize(statement) }
+        var result: [ScanRecord] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let id = UUID(uuidString: Self.text(statement, 0)) else { continue }
+            result.append(
+                ScanRecord(
+                    id: id,
+                    startedAt: Date(timeIntervalSince1970: sqlite3_column_double(statement, 1)),
+                    finishedAt: sqlite3_column_type(statement, 2) == SQLITE_NULL
+                        ? nil
+                        : Date(timeIntervalSince1970: sqlite3_column_double(statement, 2)),
+                    rootPath: Self.text(statement, 3),
+                    volumeName: Self.text(statement, 4),
+                    totalCapacity: sqlite3_column_int64(statement, 5),
+                    freeSpace: sqlite3_column_int64(statement, 6),
+                    status: ScanRecord.Status(rawValue: Self.text(statement, 7)) ?? .failed,
+                    itemCount: Int(sqlite3_column_int64(statement, 8)),
+                    errorCount: Int(sqlite3_column_int64(statement, 9)),
+                    excludedCloudCount: Int(sqlite3_column_int64(statement, 10)),
+                    includedCloudProviders: Self.text(statement, 11)
+                        .split(separator: "\n")
+                        .map(String.init),
+                    hadFullDiskAccess: sqlite3_column_int(statement, 12) != 0,
+                    engineVersion: Int(sqlite3_column_int64(statement, 13)),
+                    minimumRecordedSize: sqlite3_column_int64(statement, 14)
                 )
-            }
-            return result
+            )
         }
+        return result
     }
 
     func children(scanID: UUID, parentPath: String?, comparedWith previousScanID: UUID?) throws -> [StorageEntry] {
@@ -697,6 +699,54 @@ final class ScanWriter {
     private func step(_ statement: OpaquePointer?) throws {
         guard sqlite3_step(statement) == SQLITE_DONE else {
             throw DatabaseError.execution(StorageDatabase.errorMessage(connection))
+        }
+    }
+}
+
+
+extension StorageDatabase {
+    /// Serializes a consistent snapshot, including every recorded entry, not just visible rows.
+    func exportJSON(to destination: URL, scanIDs: [UUID], selectedScanID: UUID?, referenceScanID: UUID?) throws {
+        try queue.sync {
+            try Self.execute(connection, "BEGIN TRANSACTION;")
+            defer { try? Self.execute(connection, "ROLLBACK;") }
+            let records = try readScans()
+            let selected = scanIDs.compactMap { id in records.first { $0.id == id && $0.status == .completed } }
+            guard !selected.isEmpty, selected.count == scanIDs.count, Set(scanIDs).count == scanIDs.count else {
+                throw DatabaseError.execution("Un relevé à exporter n’est plus disponible.")
+            }
+            try ScanExport.write(to: destination, scans: selected, selectedScanID: selectedScanID, referenceScanID: referenceScanID) { scan, emit in
+                let statement = try Self.prepare(connection, """
+                SELECT p.path, parent.path, e.kind, e.logical_size, e.allocated_size,
+                       e.shared_size, e.modified_at, e.is_package, e.is_hidden, e.read_error
+                FROM entries e
+                JOIN scans s ON s.key = e.scan_key
+                JOIN paths p ON p.id = e.path_id
+                LEFT JOIN paths parent ON parent.id = e.parent_id
+                WHERE s.id = ? ORDER BY p.path;
+                """)
+                defer { sqlite3_finalize(statement) }
+                Self.bind(scan.id.uuidString, to: statement, at: 1)
+                while true {
+                    let status = sqlite3_step(statement)
+                    if status == SQLITE_DONE { break }
+                    guard status == SQLITE_ROW else { throw DatabaseError.execution(Self.errorMessage(connection)) }
+                    let path = Self.text(statement, 0)
+                    let parent = Self.optionalText(statement, 1)
+                    try emit(StorageEntry(
+                        scanID: scan.id, path: path, parentPath: parent,
+                        name: parent == nil ? scan.volumeName : Self.lastComponent(of: path),
+                        kind: StorageEntry.Kind(rawValue: Self.text(statement, 2)) ?? .other,
+                        logicalSize: sqlite3_column_int64(statement, 3),
+                        allocatedSize: sqlite3_column_int64(statement, 4),
+                        modificationDate: Self.date(statement, 6),
+                        isPackage: sqlite3_column_int(statement, 7) != 0,
+                        isHidden: sqlite3_column_int(statement, 8) != 0,
+                        readError: Self.optionalText(statement, 9),
+                        sharedSize: sqlite3_column_int64(statement, 5)
+                    ))
+                }
+            }
         }
     }
 }

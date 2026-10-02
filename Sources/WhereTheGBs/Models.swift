@@ -1,7 +1,7 @@
 import Foundation
 
-struct ScanRecord: Identifiable, Hashable, Sendable {
-    enum Status: String, Sendable {
+struct ScanRecord: Identifiable, Hashable, Sendable, Encodable {
+    enum Status: String, Sendable, Encodable {
         case running
         case completed
         case cancelled
@@ -51,8 +51,8 @@ struct CloudProvider: Identifiable, Hashable, Sendable {
     let path: String
 }
 
-struct StorageEntry: Identifiable, Hashable, Sendable {
-    enum Kind: String, Sendable {
+struct StorageEntry: Identifiable, Hashable, Sendable, Encodable {
+    enum Kind: String, Sendable, Encodable {
         case directory
         case file
         case symbolicLink

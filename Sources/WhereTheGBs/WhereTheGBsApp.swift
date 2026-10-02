@@ -17,7 +17,10 @@ struct WhereTheGBsApp: App {
                     model.startScan()
                 }
                 .keyboardShortcut("r", modifiers: [.command])
-                .disabled(model.isScanning)
+                .disabled(model.isScanning || model.isExporting)
+                Button("Exporter le relevé et sa référence…") { model.exportScans() }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(!model.canExport)
             }
         }
     }
