@@ -6,11 +6,17 @@ import SwiftUI
 // COMPOSITION: Compact command header, volume strip, three tabs, list and inspector.
 // FINISH: Local build, background evidence, review and documented native components.
 
-enum AppSection: String, CaseIterable, Identifiable {
-    case occupiedSpace = "Espace occupé"
-    case evolution = "Évolution"
-    case history = "Historique"
+enum AppSection: CaseIterable, Identifiable {
+    case occupiedSpace, evolution, history
     var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .occupiedSpace: String(localized: "Disk Usage")
+        case .evolution: String(localized: "Changes")
+        case .history: String(localized: "History")
+        }
+    }
 }
 
 struct ContentView: View {
@@ -33,12 +39,12 @@ struct ContentView: View {
             }
             Divider()
             if !model.hasLoadedHistory {
-                ProgressView("Chargement de l’historique…")
+                ProgressView("Loading history…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.scans.isEmpty && !model.isScanning {
                 emptyState
             } else if model.scans.isEmpty {
-                ContentUnavailableView("Analyse en cours", systemImage: "internaldrive", description: Text("Les dossiers apparaîtront à la fin du relevé. Tu peux annuler l’analyse à tout moment."))
+                ContentUnavailableView("Scan in progress", systemImage: "internaldrive", description: Text("Folders will appear when the scan finishes. You can cancel it at any time."))
                     .frame(maxHeight: .infinity)
             } else {
                 navigation
@@ -56,7 +62,7 @@ struct ContentView: View {
         .frame(minWidth: 980, minHeight: 680)
         .background(StorageStyle.canvas)
         .task { await model.start() }
-        .alert("Export terminé", isPresented: Binding(
+        .alert("Export complete", isPresented: Binding(
             get: { model.exportMessage != nil },
             set: { if !$0 { model.exportMessage = nil } }
         )) {
@@ -64,13 +70,13 @@ struct ContentView: View {
         } message: {
             Text(model.exportMessage ?? "")
         }
-        .alert("Impossible de terminer l’opération", isPresented: Binding(
+        .alert("The operation could not be completed", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
         )) {
             Button("OK") { model.errorMessage = nil }
         } message: {
-            Text(model.errorMessage ?? "Une erreur est survenue. Réessaie l’opération.")
+            Text(model.errorMessage ?? String(localized: "Something went wrong. Please try again."))
         }
     }
 
@@ -78,33 +84,33 @@ struct ContentView: View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Where The GBs?").font(.title2.weight(.semibold))
-                Text("Comprendre où passe l’espace de ton Mac")
+                Text("See where your Mac’s space goes")
                     .font(.callout).foregroundStyle(StorageStyle.secondaryText)
             }
             Spacer(minLength: 16)
             Menu {
-                Button("Le relevé et sa référence…") { model.exportScans() }
-                Button("Tout l’historique…") { model.exportScans(allHistory: true) }
+                Button("This Snapshot and Its Reference…") { model.exportScans() }
+                Button("Entire History…") { model.exportScans(allHistory: true) }
             } label: {
-                Label(model.isExporting ? "Export en cours…" : "Exporter", systemImage: "square.and.arrow.up")
+                Label(model.isExporting ? String(localized: "Exporting…") : String(localized: "Export"), systemImage: "square.and.arrow.up")
             }
             .disabled(!model.canExport)
-            .help("Enregistrer les données au format JSON")
+            .help("Save the data as JSON")
             cloudMenu
                 .fixedSize()
             if model.isScanning {
-                Button("Annuler l’analyse", role: .cancel) { model.cancelScan() }
+                Button("Cancel Scan", role: .cancel) { model.cancelScan() }
             } else if !model.hasFullDiskAccess {
-                Button("Autoriser l’accès", systemImage: "lock.open") {
+                Button("Grant Access", systemImage: "lock.open") {
                     model.openFullDiskAccessSettings()
                 }
                 .buttonStyle(.borderedProminent)
-                .help("Ouvre les réglages macOS pour accorder l’accès complet au disque.")
+                .help("Opens macOS settings to grant Full Disk Access.")
             } else {
-                Button("Analyser le disque", systemImage: "arrow.clockwise") { model.startScan() }
+                Button("Scan Disk", systemImage: "arrow.clockwise") { model.startScan() }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.isExporting)
-                    .help("Analyser le disque (⌘R)")
+                    .help("Scan Disk (⌘R)")
             }
         }
         .controlSize(.large)
@@ -114,9 +120,9 @@ struct ContentView: View {
 
     private var navigation: some View {
         HStack(spacing: 16) {
-            Picker("Vue", selection: $selectedSection) {
+            Picker("View", selection: $selectedSection) {
                 ForEach(AppSection.allCases) { section in
-                    Text(section.rawValue).tag(section)
+                    Text(section.title).tag(section)
                 }
             }
             .labelsHidden()
@@ -125,11 +131,11 @@ struct ContentView: View {
             Spacer()
             if selectedSection == .occupiedSpace {
                 Toggle(isOn: $showsInspector) {
-                    Label("Détails", systemImage: "sidebar.right")
+                    Label("Details", systemImage: "sidebar.right")
                 }
                 .toggleStyle(.button)
                 .keyboardShortcut("i", modifiers: [.command, .option])
-                .help(showsInspector ? "Masquer les détails" : "Afficher les détails")
+                .help(showsInspector ? String(localized: "Hide Details") : String(localized: "Show Details"))
             }
         }
         .padding(.horizontal, StorageStyle.pageInset)
@@ -139,12 +145,12 @@ struct ContentView: View {
 
     private var cloudMenu: some View {
         Menu {
-            Toggle("Analyser les stockages cloud", isOn: Binding(
+            Toggle("Scan Cloud Storage", isOn: Binding(
                 get: { model.includeCloudStorage }, set: { model.setCloudStorageEnabled($0) }
             ))
             Divider()
             if model.cloudProviders.isEmpty {
-                Text("Aucun stockage cloud détecté")
+                Text("No cloud storage found")
             } else {
                 ForEach(model.cloudProviders) { provider in
                     Toggle(provider.name, isOn: Binding(
@@ -154,13 +160,13 @@ struct ContentView: View {
                     .disabled(!model.includeCloudStorage)
                 }
                 Divider()
-                Text("Appliqué à la prochaine analyse.")
+                Text("Applies to the next scan.")
             }
         } label: {
             Label(model.cloudSelectionSummary, systemImage: model.includeCloudStorage ? "cloud" : "cloud.slash")
         }
         .disabled(model.isScanning)
-        .help("Choisir les stockages cloud inclus dans la prochaine analyse")
+        .help("Choose the cloud storage included in the next scan")
     }
 
     private var scanProgress: some View {
@@ -168,13 +174,13 @@ struct ContentView: View {
             ProgressView().controlSize(.small)
             VStack(alignment: .leading, spacing: 4) {
                 Text(progressSummary).font(.callout.monospacedDigit())
-                Text(model.progress.currentPath.isEmpty ? "Préparation du relevé…" : model.progress.currentPath)
+                Text(model.progress.currentPath.isEmpty ? String(localized: "Preparing the scan…") : model.progress.currentPath)
                     .font(.caption).foregroundStyle(StorageStyle.secondaryText)
                     .lineLimit(1).truncationMode(.middle)
                     .help(model.progress.currentPath)
             }
             Spacer(minLength: 0)
-            Text("Analyse en cours").font(.callout.weight(.medium))
+            Text("Scan in progress").font(.callout.weight(.medium))
         }
         .padding(.horizontal, StorageStyle.pageInset)
         .padding(.vertical, 12)
@@ -185,31 +191,31 @@ struct ContentView: View {
     private var progressSummary: String {
         let elapsed = max(1, Int(Date().timeIntervalSince(model.scanStartedAt ?? Date())))
         let duration = elapsed >= 60 ? "\(elapsed / 60) min \(elapsed % 60) s" : "\(elapsed) s"
-        return "\(model.progress.itemCount.formatted()) éléments · \(ByteCount.string(model.progress.bytesSeen)) · \(duration) · \((model.progress.itemCount / elapsed).formatted())/s"
+        return String(localized: "\(model.progress.itemCount.formatted()) items · \(ByteCount.string(model.progress.bytesSeen)) · \(duration) · \((model.progress.itemCount / elapsed).formatted())/s")
     }
 
     private var emptyState: some View {
         ContentUnavailableView {
-            Label(model.hasFullDiskAccess ? "Où sont tes Go ?" : "Autorise l’accès à ton disque", systemImage: model.hasFullDiskAccess ? "internaldrive" : "lock.open")
+            Label(model.hasFullDiskAccess ? String(localized: "Where did your GBs go?") : String(localized: "Allow access to your disk"), systemImage: model.hasFullDiskAccess ? "internaldrive" : "lock.open")
                 .foregroundStyle(Color(nsColor: .labelColor))
         } description: {
             if model.hasFullDiskAccess {
-                Text("Une première analyse te montre ce qui occupe le disque. Elle devient ta référence pour comprendre les prochaines variations.")
+                Text("A first scan shows what takes up your disk. It becomes your reference for understanding future changes.")
                     .foregroundStyle(StorageStyle.secondaryText)
             } else {
-                Text("Ajoute Where The GBs? dans Réglages Système → Confidentialité et sécurité → Accès complet au disque, puis rouvre l’application.")
+                Text("Add Where The GBs? in System Settings → Privacy & Security → Full Disk Access, then reopen the app.")
                     .foregroundStyle(StorageStyle.secondaryText)
             }
         } actions: {
             VStack(spacing: 16) {
                 if model.hasFullDiskAccess {
-                    Button("Lancer la première analyse", systemImage: "magnifyingglass") { model.startScan() }
+                    Button("Run First Scan", systemImage: "magnifyingglass") { model.startScan() }
                         .buttonStyle(.borderedProminent)
                 } else {
-                    Button("Ouvrir les réglages macOS") { model.openFullDiskAccessSettings() }
+                    Button("Open macOS Settings") { model.openFullDiskAccessSettings() }
                         .buttonStyle(.borderedProminent)
                 }
-                Label("Analyses manuelles · Fichiers en lecture seule", systemImage: "lock.shield")
+                Label("Manual scans · Files are read-only", systemImage: "lock.shield")
                     .font(.callout).foregroundStyle(StorageStyle.secondaryText)
             }
         }
@@ -226,7 +232,7 @@ struct VolumeSummaryView: View {
             Label {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(scan.volumeName).font(.headline).lineLimit(1)
-                    Text("\(ByteCount.string(scan.totalCapacity)) au total")
+                    Text("\(ByteCount.string(scan.totalCapacity)) total")
                         .font(.callout).foregroundStyle(StorageStyle.secondaryText)
                 }
             } icon: {
@@ -235,16 +241,16 @@ struct VolumeSummaryView: View {
             .frame(minWidth: 170, maxWidth: 240, alignment: .leading)
             VStack(spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(ByteCount.string(used)) occupés").fontWeight(.medium)
+                    Text("\(ByteCount.string(used)) used").fontWeight(.medium)
                     Spacer()
-                    Text("\(ByteCount.string(scan.freeSpace)) disponibles").foregroundStyle(StorageStyle.secondaryText)
+                    Text("\(ByteCount.string(scan.freeSpace)) available").foregroundStyle(StorageStyle.secondaryText)
                 }
                 .font(.callout).monospacedDigit()
                 SizeBar(fraction: StorageStyle.fraction(used, of: scan.totalCapacity), height: 7)
             }
             .accessibilityElement(children: .combine)
             VStack(alignment: .trailing, spacing: 4) {
-                Text("Relevé du \(scan.startedAt.formatted(date: .abbreviated, time: .omitted))")
+                Text("Snapshot of \(scan.startedAt.formatted(date: .abbreviated, time: .omitted))")
                 Text(scan.startedAt.formatted(date: .omitted, time: .shortened)).foregroundStyle(StorageStyle.secondaryText)
             }
             .font(.callout)
@@ -266,28 +272,28 @@ struct OccupiedSpaceView: View {
             VStack(spacing: 0) {
                 if let scan = model.selectedScan, !scan.hadFullDiskAccess {
                     VStack(alignment: .leading, spacing: 0) {
-                        GuidanceView(title: "Ce relevé est incomplet", message: "\(scan.errorCount.formatted()) accès refusés. Accorde l’accès complet au disque, rouvre l’app, puis relance une analyse pour créer une référence fiable.", symbol: "exclamationmark.shield", tint: StorageStyle.growth)
-                        Button("Ouvrir les réglages") { model.openFullDiskAccessSettings() }
+                        GuidanceView(title: String(localized: "This snapshot is incomplete"), message: String(localized: "\(scan.errorCount.formatted()) folders were denied. Grant Full Disk Access, reopen the app, then scan again to create a reliable reference."), symbol: "exclamationmark.shield", tint: StorageStyle.growth)
+                        Button("Open Settings") { model.openFullDiskAccessSettings() }
                             .padding(.horizontal, StorageStyle.pageInset).padding(.bottom, 12)
                     }
                     .background(StorageStyle.chrome)
                     Divider()
                 } else if model.selectedScan != nil && model.compatibleComparisonScans.isEmpty {
-                    GuidanceView(title: "Ton point de référence est prêt", message: "Déplie Users pour explorer ton dossier personnel. Une prochaine analyse avec les mêmes clouds permettra de voir ce qui a changé dans Évolution.", symbol: "checkmark.circle", tint: StorageStyle.decrease)
+                    GuidanceView(title: String(localized: "Your reference is ready"), message: String(localized: "Expand Users to explore your home folder. A later scan with the same clouds will show what changed in the Changes tab."), symbol: "checkmark.circle", tint: StorageStyle.decrease)
                     Divider()
                 }
                 HStack(spacing: 12) {
-                    ScanPicker(title: "Relevé", scans: model.completedScans, selection: $model.selectedScanID)
+                    ScanPicker(title: String(localized: "Snapshot"), scans: model.completedScans, selection: $model.selectedScanID)
                         .frame(maxWidth: 310)
                     Spacer(minLength: 0)
-                    Text("Du plus lourd au plus léger").font(.caption).foregroundStyle(StorageStyle.secondaryText)
+                    Text("Largest first").font(.caption).foregroundStyle(StorageStyle.secondaryText)
                 }
                 .padding(.horizontal, StorageStyle.pageInset).padding(.vertical, 12)
                 Divider()
                 HStack {
-                    Text("Dossiers et fichiers")
+                    Text("Folders and files")
                     Spacer()
-                    Text("Sur le disque")
+                    Text("On disk")
                 }
                 .font(.caption.weight(.medium)).foregroundStyle(StorageStyle.secondaryText)
                 .padding(.horizontal, StorageStyle.pageInset).padding(.vertical, 8)
@@ -301,11 +307,11 @@ struct OccupiedSpaceView: View {
                 .background(StorageStyle.canvas)
                 .overlay {
                     if model.isLoadingSelection {
-                        ProgressView("Chargement du relevé…")
+                        ProgressView("Loading snapshot…")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(StorageStyle.canvas)
                     } else if model.rootEntries.isEmpty {
-                        ContentUnavailableView("Aucun élément à afficher", systemImage: "folder", description: Text("Choisis un relevé terminé pour explorer le disque."))
+                        ContentUnavailableView("Nothing to show", systemImage: "folder", description: Text("Choose a completed snapshot to explore the disk."))
                     }
                 }
                 Divider()
@@ -322,25 +328,25 @@ struct OccupiedSpaceView: View {
     private var scopeFooter: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let reference = model.comparisonScan {
-                Label("Variations depuis le \(reference.startedAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "arrow.left.arrow.right")
+                Label("Changes since \(reference.startedAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "arrow.left.arrow.right")
             }
             if let scan = model.selectedScan {
                 HStack(spacing: 14) {
                     if scan.hadFullDiskAccess && scan.errorCount > 0 {
-                        Label("\(scan.errorCount.formatted()) zones protégées", systemImage: "shield.lefthalf.filled")
-                            .help("macOS garde certaines zones inaccessibles, même avec l’accès complet au disque.")
+                        Label("\(scan.errorCount.formatted()) protected areas", systemImage: "shield.lefthalf.filled")
+                            .help("macOS keeps some areas inaccessible, even with Full Disk Access.")
                     }
                     if scan.excludedCloudCount > 0 {
-                        Label("\(scan.excludedCloudCount.formatted()) clouds non mesurés", systemImage: "cloud.slash")
-                            .help("Ces fournisseurs sont visibles, mais leur contenu n’a pas été parcouru.")
+                        Label("\(scan.excludedCloudCount.formatted()) clouds not measured", systemImage: "cloud.slash")
+                            .help("These providers are visible, but their contents were not scanned.")
                     }
                     Spacer(minLength: 0)
                 }
             }
             if let scan = model.selectedScan {
-                Text("Moins de \(ByteCount.string(scan.minimumRecordedSize)) : éléments regroupés dans leur dossier.")
+                Text("Under \(ByteCount.string(scan.minimumRecordedSize)): items are grouped in their folder.")
                 if !scan.usesCurrentEngine {
-                    Label("Relevé d’une version précédente du moteur : il n’est pas comparé aux nouveaux relevés.", systemImage: "clock.arrow.circlepath")
+                    Label("Snapshot from an earlier engine version: it is not compared with newer snapshots.", systemImage: "clock.arrow.circlepath")
                 }
             }
         }
@@ -372,14 +378,14 @@ struct EntryDisclosureRow: View {
                     if isLoading {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.mini)
-                            Text("Chargement du dossier…").font(.callout).foregroundStyle(StorageStyle.secondaryText)
+                            Text("Loading folder…").font(.callout).foregroundStyle(StorageStyle.secondaryText)
                         }.padding(.vertical, 6)
                     } else {
                         ForEach(children) { child in
                             EntryDisclosureRow(entry: child, parentSize: entry.allocatedSize)
                         }
                         if hasLoaded && children.isEmpty {
-                            Text("Aucun élément enregistré dans ce dossier")
+                            Text("No recorded items in this folder")
                                 .font(.callout).foregroundStyle(StorageStyle.secondaryText).padding(.vertical, 6)
                         }
                     }
@@ -400,7 +406,7 @@ struct EntryDisclosureRow: View {
         .tag(entry)
         .contextMenu {
             if entry.canReveal {
-                Button("Afficher dans le Finder") { model.reveal(entry.path) }
+                Button("Show in Finder") { model.reveal(entry.path) }
             }
         }
     }
@@ -433,15 +439,15 @@ struct EntryRow: View {
             Text(entry.name.isEmpty ? entry.path : entry.name)
                 .lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(entry.isRemoved && !isSelected ? StorageStyle.secondaryText : Color.primary)
-                .help(entry.isRemoved ? "\(entry.path)\nAbsent de ce relevé : supprimé, déplacé ou devenu trop petit pour être enregistré." : entry.path)
+                .help(entry.isRemoved ? String(localized: "\(entry.path)\nMissing from this snapshot: deleted, moved or now too small to be recorded.") : entry.path)
             if entry.isRemoved {
-                Text("Disparu").font(.caption).foregroundStyle(StorageStyle.secondaryText)
+                Text("Disappeared").font(.caption).foregroundStyle(StorageStyle.secondaryText)
             }
             if entry.readError != nil && entry.kind != .excludedCloud {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(isSelected ? Color.primary : StorageStyle.growth)
-                    .help(entry.readError ?? "Élément partiellement inaccessible")
-                    .accessibilityLabel("Accès partiel")
+                    .help(entry.readError ?? String(localized: "Partly inaccessible item"))
+                    .accessibilityLabel("Partial access")
             }
             Spacer(minLength: 8)
             if let delta = entry.delta, delta != 0 {
@@ -449,7 +455,7 @@ struct EntryRow: View {
             } else if entry.isMeasured && !entry.isRemoved {
                 SizeBar(fraction: StorageStyle.fraction(entry.allocatedSize, of: parentSize), tint: isSelected ? .primary : .accentColor)
                     .frame(width: 52)
-                    .help("\(Int(StorageStyle.fraction(entry.allocatedSize, of: parentSize) * 100)) % du dossier parent, ou du volume à la racine")
+                    .help("\(Int(StorageStyle.fraction(entry.allocatedSize, of: parentSize) * 100))% of the parent folder, or of the volume at the root")
             }
             Text(StorageStyle.size(of: entry))
                 .monospacedDigit().fontWeight(.medium)

@@ -28,7 +28,7 @@ struct ScanRecord: Identifiable, Hashable, Sendable, Encodable {
 
     var scopeDescription: String {
         includedCloudProviders.isEmpty
-            ? "Sans stockage cloud"
+            ? String(localized: "No cloud storage")
             : includedCloudProviders.joined(separator: ", ")
     }
 
@@ -137,7 +137,7 @@ enum ByteCount {
         style: .file,
         allowedUnits: [.kb, .mb, .gb, .tb],
         spellsOutZero: false,
-        locale: Locale(identifier: "fr_FR")
+        locale: .autoupdatingCurrent
     )
 
     static func string(_ bytes: Int64) -> String {

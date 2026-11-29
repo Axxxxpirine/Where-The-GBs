@@ -43,7 +43,7 @@ struct RenderUIPreviews {
             } else {
                 try writer.insert(entry(root + "/Users/demo/Movies/Export-final.mov", parent: root + "/Users", name: "Export-final.mov", size: 2 * gb, kind: .file))
             }
-            try writer.insert(entry(root + "/Users/demo/Library/CloudStorage/Drive", parent: root + "/Users", name: "Drive — cloud exclu", size: 0, kind: .excludedCloud))
+            try writer.insert(entry(root + "/Users/demo/Library/CloudStorage/Drive", parent: root + "/Users", name: "Drive — excluded cloud", size: 0, kind: .excludedCloud))
             try writer.finish(scanID: id, status: .completed, itemCount: 284_512, errorCount: 8, excludedCloudCount: 2)
         }
 
@@ -54,7 +54,7 @@ struct RenderUIPreviews {
         func render(_ name: String, section: AppSection, width: CGFloat, height: CGFloat, dark: Bool, selected: Bool = true) throws {
             let view = ContentView(initialSection: section)
                 .environmentObject(displayModel)
-                .environment(\.locale, Locale(identifier: "fr_CH"))
+                .environment(\.locale, Locale.current)
                 .environment(\.colorScheme, dark ? .dark : .light)
             let hosting = NSHostingView(rootView: view)
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -87,7 +87,7 @@ struct RenderUIPreviews {
         try render("empty-access", section: .occupiedSpace, width: 980, height: 680, dark: false, selected: false)
         displayModel.isScanning = true
         displayModel.scanStartedAt = Date().addingTimeInterval(-34)
-        displayModel.progress = ScanProgress(currentPath: "/Users/demo/Library/Application Support/Un dossier au nom particulièrement long/Cache", itemCount: 124_381, bytesSeen: 43 * gb, errorCount: 2)
+        displayModel.progress = ScanProgress(currentPath: "/Users/demo/Library/Application Support/A folder with a particularly long name/Cache", itemCount: 124_381, bytesSeen: 43 * gb, errorCount: 2)
         try render("scanning-empty", section: .occupiedSpace, width: 980, height: 680, dark: true, selected: false)
     }
 }

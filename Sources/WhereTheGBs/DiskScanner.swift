@@ -198,7 +198,7 @@ final class DiskScanner: @unchecked Sendable {
                                     modificationDate: nil,
                                     isPackage: false,
                                     isHidden: false,
-                                    readError: "Exclu de cette analyse selon la sélection des stockages cloud.",
+                                    readError: String(localized: "Excluded from this scan by the cloud storage selection."),
                                     previousAllocatedSize: nil
                                 )
                             )
@@ -231,9 +231,9 @@ final class DiskScanner: @unchecked Sendable {
                     let isDatalessFolder = entry.fts_errno == EDEADLK
                     if !isDatalessFolder { errorCount += 1 }
                     let message = isDatalessFolder
-                        ? "Contenu cloud non téléchargé : non parcouru pour éviter son téléchargement."
+                        ? String(localized: "Cloud content not downloaded: not browsed, to avoid downloading it.")
                         : entry.fts_errno == 0
-                            ? "Métadonnées indisponibles"
+                            ? String(localized: "Metadata unavailable")
                             : String(cString: strerror(entry.fts_errno))
                     try finalizeDirectories(
                         deeperThan: Int(entry.fts_level),

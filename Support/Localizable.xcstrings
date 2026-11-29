@@ -1,0 +1,1849 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@\nMissing from this snapshot: deleted, moved or now too small to be recorded.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@\nAbsent de ce relevé : supprimé, déplacé ou devenu trop petit pour être enregistré."
+          }
+        }
+      }
+    },
+    "%@ available": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ disponibles"
+          }
+        }
+      }
+    },
+    "%@ changes shown": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ variations affichées"
+          }
+        }
+      }
+    },
+    "%@ clouds excluded": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ clouds exclus"
+          }
+        }
+      }
+    },
+    "%@ clouds not measured": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ clouds non mesurés"
+          }
+        }
+      }
+    },
+    "%@ folders denied": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ accès refusés"
+          }
+        }
+      }
+    },
+    "%@ folders were denied. Grant Full Disk Access, reopen the app, then scan again to create a reliable reference.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ accès refusés. Accorde l’accès complet au disque, rouvre l’app, puis relance une analyse pour créer une référence fiable."
+          }
+        }
+      }
+    },
+    "%@ items": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ éléments"
+          }
+        }
+      }
+    },
+    "%@ items · %@ · %@ · %@/s": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ éléments · %@ · %@ · %@/s"
+          }
+        }
+      }
+    },
+    "%@ less free space": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ d’espace libre en moins"
+          }
+        }
+      }
+    },
+    "%@ more free space": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ d’espace libre en plus"
+          }
+        }
+      }
+    },
+    "%@ protected areas": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zones protégées"
+          }
+        }
+      }
+    },
+    "%@ snapshots": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ relevés"
+          }
+        }
+      }
+    },
+    "%@ total": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ au total"
+          }
+        }
+      }
+    },
+    "%@ used": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ occupés"
+          }
+        }
+      }
+    },
+    "%lld snapshot(s) saved to %@. You can open the file in another tool or attach it to an analysis.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld relevé(s) enregistré(s) dans %@. Tu peux l’ouvrir dans un autre outil ou le joindre à une analyse."
+          }
+        }
+      }
+    },
+    "%lld snapshot(s), with the recorded paths and sizes, without file contents.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld relevé(s), avec les chemins et les tailles enregistrés, sans le contenu des fichiers."
+          }
+        }
+      }
+    },
+    "%lld%% of the parent folder, or of the volume at the root": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %% du dossier parent, ou du volume à la racine"
+          }
+        }
+      }
+    },
+    "A first scan shows what takes up your disk. It becomes your reference for understanding future changes.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une première analyse te montre ce qui occupe le disque. Elle devient ta référence pour comprendre les prochaines variations."
+          }
+        }
+      }
+    },
+    "A reference, then a comparison": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une référence, puis une comparaison"
+          }
+        }
+      }
+    },
+    "A snapshot to export is no longer available.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un relevé à exporter n’est plus disponible."
+          }
+        }
+      }
+    },
+    "APFS copy, for example made with Duplicate in the Finder: these blocks also belong to another file and use disk space only once.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copie APFS, par exemple avec Dupliquer dans le Finder : ces blocs appartiennent aussi à un autre fichier et n’occupent le disque qu’une fois."
+          }
+        }
+      }
+    },
+    "APFS copy: these blocks are already counted for another file and use disk space only once.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copie APFS : ces blocs sont déjà comptés pour un autre fichier et n’occupent le disque qu’une fois."
+          }
+        }
+      }
+    },
+    "Add Where The GBs? in System Settings → Privacy & Security → Full Disk Access, then reopen the app.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute Where The GBs? dans Réglages Système → Confidentialité et sécurité → Accès complet au disque, puis rouvre l’application."
+          }
+        }
+      }
+    },
+    "After": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après"
+          }
+        }
+      }
+    },
+    "All": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout"
+          }
+        }
+      }
+    },
+    "Allow access to your disk": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorise l’accès à ton disque"
+          }
+        }
+      }
+    },
+    "App caches": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches des applications"
+          }
+        }
+      }
+    },
+    "App data": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Données des applications"
+          }
+        }
+      }
+    },
+    "Appeared": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparu"
+          }
+        }
+      }
+    },
+    "Apple simulators": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulateurs Apple"
+          }
+        }
+      }
+    },
+    "Applies to the next scan.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliqué à la prochaine analyse."
+          }
+        }
+      }
+    },
+    "Apps can recreate them. Their next launch may be slower and some offline data may disappear.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les applications peuvent les recréer. Leur prochain lancement peut être plus lent et certaines données hors ligne peuvent disparaître."
+          }
+        }
+      }
+    },
+    "Before": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avant"
+          }
+        }
+      }
+    },
+    "Build products, indexes and intermediate files produced by Xcode.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Résultats de compilation, index et fichiers intermédiaires produits par Xcode."
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        }
+      }
+    },
+    "Cancel Scan": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler l’analyse"
+          }
+        }
+      }
+    },
+    "Change": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Évolution"
+          }
+        }
+      }
+    },
+    "Changed": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifié"
+          }
+        }
+      }
+    },
+    "Changes": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Évolution"
+          }
+        }
+      }
+    },
+    "Changes shown": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variations affichées"
+          }
+        }
+      }
+    },
+    "Changes since %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variations depuis le %@"
+          }
+        }
+      }
+    },
+    "Choose a completed snapshot to explore the disk.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisis un relevé terminé pour explorer le disque."
+          }
+        }
+      }
+    },
+    "Choose a snapshot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir un relevé"
+          }
+        }
+      }
+    },
+    "Choose the cloud storage included in the next scan": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir les stockages cloud inclus dans la prochaine analyse"
+          }
+        }
+      }
+    },
+    "Choose the reference snapshot to compare with the observed snapshot.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisis le relevé de référence à comparer avec le relevé observé."
+          }
+        }
+      }
+    },
+    "Choose “All” to show the other changes between these snapshots.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisis « Tout » pour afficher les autres variations de ces relevés."
+          }
+        }
+      }
+    },
+    "Clear Selection": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer la sélection"
+          }
+        }
+      }
+    },
+    "Cloud content not downloaded: not browsed, to avoid downloading it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenu cloud non téléchargé : non parcouru pour éviter son téléchargement."
+          }
+        }
+      }
+    },
+    "Cloud storage not scanned": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stockage cloud non analysé"
+          }
+        }
+      }
+    },
+    "Clouds excluded": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clouds exclus"
+          }
+        }
+      }
+    },
+    "Clouds: %lld/%lld": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clouds : %lld/%lld"
+          }
+        }
+      }
+    },
+    "Content excluded from this scan": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenu exclu de cette analyse"
+          }
+        }
+      }
+    },
+    "Could not create %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Création de %@ impossible"
+          }
+        }
+      }
+    },
+    "Could not open the history: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d’ouvrir l’historique : %@"
+          }
+        }
+      }
+    },
+    "Decrease of %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baisse de %@"
+          }
+        }
+      }
+    },
+    "Decreases": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En baisse"
+          }
+        }
+      }
+    },
+    "Delete Snapshot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le relevé"
+          }
+        }
+      }
+    },
+    "Delete Snapshot…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer le relevé…"
+          }
+        }
+      }
+    },
+    "Delete this snapshot?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer ce relevé ?"
+          }
+        }
+      }
+    },
+    "Deleted files that can still be recovered until the Trash is emptied.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers supprimés mais encore récupérables tant que la corbeille n’est pas vidée."
+          }
+        }
+      }
+    },
+    "Deleting erases these files. They can only be recovered from a backup or their original source.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La suppression efface les fichiers concernés. Ils ne sont récupérables que depuis une sauvegarde ou leur source d’origine."
+          }
+        }
+      }
+    },
+    "Deleting it can lose settings or data. Identify the app it belongs to before doing anything.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La suppression peut entraîner une perte de réglages ou de données. Il faut identifier l’application concernée avant toute action."
+          }
+        }
+      }
+    },
+    "Details": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détails"
+          }
+        }
+      }
+    },
+    "Disappeared": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disparu"
+          }
+        }
+      }
+    },
+    "Disk Usage": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace occupé"
+          }
+        }
+      }
+    },
+    "Downloads": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Téléchargements"
+          }
+        }
+      }
+    },
+    "Emptying the Trash normally makes these files unrecoverable from the Finder.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vider la corbeille rend normalement ces fichiers irrécupérables depuis le Finder."
+          }
+        }
+      }
+    },
+    "Entire History…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout l’historique…"
+          }
+        }
+      }
+    },
+    "Excluded from this scan by the cloud storage selection.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exclu de cette analyse selon la sélection des stockages cloud."
+          }
+        }
+      }
+    },
+    "Expand Users to explore your home folder. A later scan with the same clouds will show what changed in the Changes tab.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplie Users pour explorer ton dossier personnel. Une prochaine analyse avec les mêmes clouds permettra de voir ce qui a changé dans Évolution."
+          }
+        }
+      }
+    },
+    "Export": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter"
+          }
+        }
+      }
+    },
+    "Export This Snapshot and Its Reference…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter le relevé et sa référence…"
+          }
+        }
+      }
+    },
+    "Export as JSON": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter en JSON"
+          }
+        }
+      }
+    },
+    "Export complete": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export terminé"
+          }
+        }
+      }
+    },
+    "Export failed: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export impossible : %@"
+          }
+        }
+      }
+    },
+    "Exporting…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export en cours…"
+          }
+        }
+      }
+    },
+    "Files downloaded by the browser and other apps.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fichiers téléchargés par le navigateur et d’autres applications."
+          }
+        }
+      }
+    },
+    "Folder or file": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier ou fichier"
+          }
+        }
+      }
+    },
+    "Folders and files": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossiers et fichiers"
+          }
+        }
+      }
+    },
+    "Folders will appear when the scan finishes. You can cancel it at any time.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les dossiers apparaîtront à la fin du relevé. Tu peux annuler l’analyse à tout moment."
+          }
+        }
+      }
+    },
+    "Free space unchanged": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace libre inchangé"
+          }
+        }
+      }
+    },
+    "From %@ to %@ available": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De %@ à %@ disponibles"
+          }
+        }
+      }
+    },
+    "Grant Access": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser l’accès"
+          }
+        }
+      }
+    },
+    "Grouped small items": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petits éléments regroupés"
+          }
+        }
+      }
+    },
+    "Hide Details": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer les détails"
+          }
+        }
+      }
+    },
+    "History": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historique"
+          }
+        }
+      }
+    },
+    "If deleted": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cas de suppression"
+          }
+        }
+      }
+    },
+    "In the reference snapshot. Missing from this one: deleted, moved or now too small to be recorded.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans le relevé de référence. Absent de celui-ci : supprimé, déplacé ou devenu trop petit pour être enregistré."
+          }
+        }
+      }
+    },
+    "Including %@ shared with a clone": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dont %@ partagés avec un clone"
+          }
+        }
+      }
+    },
+    "Incomplete snapshot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relevé incomplet"
+          }
+        }
+      }
+    },
+    "Increase of %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hausse de %@"
+          }
+        }
+      }
+    },
+    "Increases": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En hausse"
+          }
+        }
+      }
+    },
+    "Invalid SQLite statement: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requête SQLite invalide : %@"
+          }
+        }
+      }
+    },
+    "Keep using your Mac. When available space changes, scan again with the same cloud selection to see what grew or shrank.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue à utiliser ton Mac. Quand l’espace disponible change, relance une analyse avec la même sélection de clouds. Tu pourras alors voir ce qui a grossi ou diminué."
+          }
+        }
+      }
+    },
+    "Known category, variable contents": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catégorie reconnue, contenu variable"
+          }
+        }
+      }
+    },
+    "Known location": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emplacement reconnu"
+          }
+        }
+      }
+    },
+    "Largest first": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du plus lourd au plus léger"
+          }
+        }
+      }
+    },
+    "Loading comparison…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement de la comparaison…"
+          }
+        }
+      }
+    },
+    "Loading folder…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement du dossier…"
+          }
+        }
+      }
+    },
+    "Loading history…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement de l’historique…"
+          }
+        }
+      }
+    },
+    "Loading snapshot…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement du relevé…"
+          }
+        }
+      }
+    },
+    "Location": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emplacement"
+          }
+        }
+      }
+    },
+    "Logical size": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taille logique"
+          }
+        }
+      }
+    },
+    "Manual scans · Files are read-only": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyses manuelles · Fichiers en lecture seule"
+          }
+        }
+      }
+    },
+    "May delete the simulated devices and their local data. Xcode can download or recreate some components.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peut supprimer les appareils simulés et leurs données locales. Xcode pourra télécharger ou recréer certains composants."
+          }
+        }
+      }
+    },
+    "Measured items have the same size in both snapshots.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les éléments mesurés ont la même taille dans ces deux relevés."
+          }
+        }
+      }
+    },
+    "Messages, email, browsing history, contacts or notes. macOS restricts this content to apps with Full Disk Access.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages, e-mails, historique de navigation, contacts ou notes. macOS réserve ce contenu aux apps disposant de l’accès complet au disque."
+          }
+        }
+      }
+    },
+    "Metadata unavailable": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Métadonnées indisponibles"
+          }
+        }
+      }
+    },
+    "Missing from the observed snapshot: the item was deleted or moved, or became too small to be recorded.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Absent du relevé observé : élément supprimé ou déplacé, ou devenu trop petit pour être enregistré."
+          }
+        }
+      }
+    },
+    "Missing from the reference snapshot: the item is new, or was too small to be recorded there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Absent du relevé de référence : élément nouveau, ou trop petit pour y être enregistré."
+          }
+        }
+      }
+    },
+    "Modified": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifié le"
+          }
+        }
+      }
+    },
+    "No change": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune variation"
+          }
+        }
+      }
+    },
+    "No changes in this direction": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune variation dans ce sens"
+          }
+        }
+      }
+    },
+    "No cloud storage": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sans stockage cloud"
+          }
+        }
+      }
+    },
+    "No cloud storage found": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun stockage cloud détecté"
+          }
+        }
+      }
+    },
+    "No clouds": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun cloud"
+          }
+        }
+      }
+    },
+    "No measured changes": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune variation mesurée"
+          }
+        }
+      }
+    },
+    "No recorded items in this folder": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun élément enregistré dans ce dossier"
+          }
+        }
+      }
+    },
+    "Not measured": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non mesuré"
+          }
+        }
+      }
+    },
+    "Nothing to show": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun élément à afficher"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Observed snapshot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relevé observé"
+          }
+        }
+      }
+    },
+    "Older engine, not comparable with newer snapshots": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancien moteur, non comparable aux nouveaux relevés"
+          }
+        }
+      }
+    },
+    "On disk": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur le disque"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages"
+          }
+        }
+      }
+    },
+    "Open macOS Settings": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir les réglages macOS"
+          }
+        }
+      }
+    },
+    "Opens macOS settings to grant Full Disk Access.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre les réglages macOS pour accorder l’accès complet au disque."
+          }
+        }
+      }
+    },
+    "Partial access": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accès partiel"
+          }
+        }
+      }
+    },
+    "Partly inaccessible item": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Élément partiellement inaccessible"
+          }
+        }
+      }
+    },
+    "Personal content, not itemized": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contenu personnel non détaillé"
+          }
+        }
+      }
+    },
+    "Preparing the scan…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparation du relevé…"
+          }
+        }
+      }
+    },
+    "Present in both snapshots.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Présent dans les deux relevés."
+          }
+        }
+      }
+    },
+    "Projects will have to be rebuilt and reindexed. No source code is supposed to live here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les projets devront être recompilés et réindexés. Aucun code source n’est censé se trouver ici."
+          }
+        }
+      }
+    },
+    "Protected personal data": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Données personnelles protégées"
+          }
+        }
+      }
+    },
+    "Reference": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Référence"
+          }
+        }
+      }
+    },
+    "Role not documented": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rôle non documenté"
+          }
+        }
+      }
+    },
+    "Run First Scan": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancer la première analyse"
+          }
+        }
+      }
+    },
+    "SQLite error: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erreur SQLite : %@"
+          }
+        }
+      }
+    },
+    "Save the data as JSON": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer les données au format JSON"
+          }
+        }
+      }
+    },
+    "Scan Cloud Storage": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyser les stockages cloud"
+          }
+        }
+      }
+    },
+    "Scan Disk": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyser le disque"
+          }
+        }
+      }
+    },
+    "Scan Disk (⌘R)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyser le disque (⌘R)"
+          }
+        }
+      }
+    },
+    "Scan in progress": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Analyse en cours"
+          }
+        }
+      }
+    },
+    "See where your Mac’s space goes": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprendre où passe l’espace de ton Mac"
+          }
+        }
+      }
+    },
+    "Select a snapshot to see the disk as it was on that date.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionne une analyse pour retrouver l’état du disque à cette date."
+          }
+        }
+      }
+    },
+    "Select an item to see its size, its location and, when known, its role.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionne un élément pour voir sa taille, son emplacement et son rôle lorsqu’il est connu."
+          }
+        }
+      }
+    },
+    "Settings, databases, downloaded content and other persistent app data.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages, bases de données, contenus téléchargés et autres données persistantes des applications."
+          }
+        }
+      }
+    },
+    "Shared with a clone": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partagé avec un clone"
+          }
+        }
+      }
+    },
+    "Show Details": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les détails"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher dans le Finder"
+          }
+        }
+      }
+    },
+    "Simulated devices, installed apps and test data for iOS and other Apple platforms.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appareils simulés, applications installées et données de test pour iOS et autres plateformes Apple."
+          }
+        }
+      }
+    },
+    "Since %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depuis le %@"
+          }
+        }
+      }
+    },
+    "Size on disk is the allocated space. Logical size is the length of the files.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La taille sur le disque correspond à l’espace alloué. La taille logique correspond à la longueur des fichiers."
+          }
+        }
+      }
+    },
+    "Snapshot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relevé"
+          }
+        }
+      }
+    },
+    "Snapshot from an earlier engine version: it is not compared with newer snapshots.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relevé d’une version précédente du moteur : il n’est pas comparé aux nouveaux relevés."
+          }
+        }
+      }
+    },
+    "Snapshot of %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relevé du %@"
+          }
+        }
+      }
+    },
+    "Snapshots never keep the contents of your files.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les relevés ne conservent pas le contenu de tes fichiers."
+          }
+        }
+      }
+    },
+    "Something went wrong. Please try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une erreur est survenue. Réessaie l’opération."
+          }
+        }
+      }
+    },
+    "Start with a folder": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout commence par un dossier"
+          }
+        }
+      }
+    },
+    "Status": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "État"
+          }
+        }
+      }
+    },
+    "Temporary data used to speed up apps.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Données temporaires utilisées pour accélérer les applications."
+          }
+        }
+      }
+    },
+    "The changes below cover measured items. They can differ from the volume’s free space.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les variations ci-dessous concernent les éléments mesurés. Elles peuvent différer de l’espace libre du volume."
+          }
+        }
+      }
+    },
+    "The operation could not be completed": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de terminer l’opération"
+          }
+        }
+      }
+    },
+    "The snapshot of %@ will be removed from the history. Files on your Mac will not be changed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le relevé du %@ sera supprimé de l’historique. Les fichiers du Mac ne seront pas modifiés."
+          }
+        }
+      }
+    },
+    "Their size is measured, but their contents are not itemized in the history, so these file names are not exposed to other apps. Manage this data from the app it belongs to.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leur taille est mesurée, mais leur contenu n’est pas détaillé dans l’historique pour ne pas exposer ces noms de fichiers à d’autres apps. Gère ces données depuis l’app concernée."
+          }
+        }
+      }
+    },
+    "These providers are visible, but their contents were not scanned.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces fournisseurs sont visibles, mais leur contenu n’a pas été parcouru."
+          }
+        }
+      }
+    },
+    "This Snapshot and Its Reference…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le relevé et sa référence…"
+          }
+        }
+      }
+    },
+    "This provider was excluded by the scan options. Its contents were not browsed and its size was not measured.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce fournisseur a été exclu selon les options du relevé. Son contenu n’a pas été parcouru et sa taille n’a pas été mesurée."
+          }
+        }
+      }
+    },
+    "This row adds up the small files and folders directly inside this folder. They count toward the size, but are not recorded individually in the history, to keep scans fast and compact.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette ligne additionne les petits fichiers et dossiers directement contenus ici. Ils sont comptés dans la taille, mais ne sont pas enregistrés individuellement dans l’historique afin de garder les analyses rapides et compactes."
+          }
+        }
+      }
+    },
+    "This snapshot is incomplete": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce relevé est incomplet"
+          }
+        }
+      }
+    },
+    "Trash": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corbeille"
+          }
+        }
+      }
+    },
+    "Under %@: items are grouped in their folder.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moins de %@ : éléments regroupés dans leur dossier."
+          }
+        }
+      }
+    },
+    "Unknown error": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erreur inconnue"
+          }
+        }
+      }
+    },
+    "Up to 500 changes. Folders include their children, so rows do not add up. “Appeared” or “Disappeared”: the item is new or deleted, or too small to be recorded in the other snapshot.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jusqu’à 500 variations. Les dossiers incluent leurs enfants : les lignes ne s’additionnent pas. « Apparu » ou « Disparu » : élément nouveau ou supprimé, ou trop petit pour être enregistré dans l’autre relevé."
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vue"
+          }
+        }
+      }
+    },
+    "Where The GBs?": {
+      "shouldTranslate": false
+    },
+    "Where The GBs? knows its size and location, but cannot yet explain its role with certainty.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where The GBs? connaît sa taille et son emplacement, mais ne peut pas encore expliquer son rôle avec certitude."
+          }
+        }
+      }
+    },
+    "Where did your GBs go?": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Où sont tes Go ?"
+          }
+        }
+      }
+    },
+    "Xcode build data": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compilations Xcode"
+          }
+        }
+      }
+    },
+    "You can include it in a later scan from the Clouds menu.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu peux l’inclure dans une prochaine analyse depuis le menu Clouds."
+          }
+        }
+      }
+    },
+    "Your reference is ready": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton point de référence est prêt"
+          }
+        }
+      }
+    },
+    "Your snapshots": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tes relevés"
+          }
+        }
+      }
+    },
+    "available": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "disponibles"
+          }
+        }
+      }
+    },
+    "macOS keeps some areas inaccessible, even with Full Disk Access.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS garde certaines zones inaccessibles, même avec l’accès complet au disque."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

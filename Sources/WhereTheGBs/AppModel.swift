@@ -288,7 +288,7 @@ final class AppModel: ObservableObject {
                     scanID: entry.scanID,
                     path: entry.path + "/.wherethegbs-grouped-small-files",
                     parentPath: entry.path,
-                    name: PrivacyRules.isPrivateRoot(entry.path) ? "Contenu personnel non détaillé" : "Petits éléments regroupés",
+                    name: PrivacyRules.isPrivateRoot(entry.path) ? String(localized: "Personal content, not itemized") : String(localized: "Grouped small items"),
                     kind: .aggregate,
                     logicalSize: groupedLogical,
                     allocatedSize: groupedAllocated,
@@ -333,10 +333,10 @@ final class AppModel: ObservableObject {
         let records = allHistory ? completedScans : [selectedScan] + (reference.map { [$0] } ?? [])
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = allHistory ? "WhereTheGBs-historique.json" : "WhereTheGBs-\(selectedScan.startedAt.formatted(.iso8601.year().month().day().dateSeparator(.dash))).json"
-        panel.title = "Exporter en JSON"
-        panel.message = "\(records.count) relevé(s), avec les chemins et les tailles enregistrés, sans le contenu des fichiers."
-        panel.prompt = "Exporter"
+        panel.nameFieldStringValue = allHistory ? "WhereTheGBs-history.json" : "WhereTheGBs-\(selectedScan.startedAt.formatted(.iso8601.year().month().day().dateSeparator(.dash))).json"
+        panel.title = String(localized: "Export as JSON")
+        panel.message = String(localized: "\(records.count) snapshot(s), with the recorded paths and sizes, without file contents.")
+        panel.prompt = String(localized: "Export")
         isExporting = true
         panel.begin { [weak self] response in
             guard let self else { return }
@@ -350,9 +350,9 @@ final class AppModel: ObservableObject {
                     try await Task.detached(priority: .utility) {
                         try database.exportJSON(to: destination, scanIDs: records.map(\.id), selectedScanID: selectedScan.id, referenceScanID: reference?.id)
                     }.value
-                    self.exportMessage = "\(records.count) relevé(s) enregistré(s) dans \(destination.lastPathComponent). Tu peux l’ouvrir dans un autre outil ou le joindre à une analyse."
+                    self.exportMessage = String(localized: "\(records.count) snapshot(s) saved to \(destination.lastPathComponent). You can open the file in another tool or attach it to an analysis.")
                 } catch {
-                    self.errorMessage = "Export impossible : \(error.localizedDescription)"
+                    self.errorMessage = String(localized: "Export failed: \(error.localizedDescription)")
                 }
             }
         }
@@ -386,9 +386,9 @@ final class AppModel: ObservableObject {
     }
 
     var cloudSelectionSummary: String {
-        guard includeCloudStorage else { return "Clouds exclus" }
+        guard includeCloudStorage else { return String(localized: "Clouds excluded") }
         let count = selectedCloudProviderNames.intersection(Set(cloudProviders.map(\.name))).count
-        return count == 0 ? "Aucun cloud" : "Clouds : \(count)/\(cloudProviders.count)"
+        return count == 0 ? String(localized: "No clouds") : String(localized: "Clouds: \(count)/\(cloudProviders.count)")
     }
 
     /// Compacts the history and empties its write-ahead log in the background.

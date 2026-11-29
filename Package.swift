@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "WhereTheGBs",
-    defaultLocalization: "fr",
+    defaultLocalization: "en",
     platforms: [
         .macOS(.v14)
     ],

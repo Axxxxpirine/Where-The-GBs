@@ -13,12 +13,12 @@ struct WhereTheGBsApp: App {
         .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(after: .newItem) {
-                Button("Analyser le disque") {
+                Button("Scan Disk") {
                     model.startScan()
                 }
                 .keyboardShortcut("r", modifiers: [.command])
                 .disabled(model.isScanning || model.isExporting)
-                Button("Exporter le relevé et sa référence…") { model.exportScans() }
+                Button("Export This Snapshot and Its Reference…") { model.exportScans() }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(!model.canExport)
             }

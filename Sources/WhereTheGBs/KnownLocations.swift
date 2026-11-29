@@ -55,10 +55,10 @@ enum PrivacyRules {
     }
 
     static let explanation = LocationExplanation(
-        title: "Données personnelles protégées",
-        purpose: "Messages, e-mails, historique de navigation, contacts ou notes. macOS réserve ce contenu aux apps disposant de l’accès complet au disque.",
-        deletionImpact: "Leur taille est mesurée, mais leur contenu n’est pas détaillé dans l’historique pour ne pas exposer ces noms de fichiers à d’autres apps. Gère ces données depuis l’app concernée.",
-        confidence: "Emplacement reconnu"
+        title: String(localized: "Protected personal data"),
+        purpose: String(localized: "Messages, email, browsing history, contacts or notes. macOS restricts this content to apps with Full Disk Access."),
+        deletionImpact: String(localized: "Their size is measured, but their contents are not itemized in the history, so these file names are not exposed to other apps. Manage this data from the app it belongs to."),
+        confidence: String(localized: "Known location")
     )
 }
 
@@ -91,60 +91,60 @@ enum KnownLocations {
             location: "Library/Caches",
             scope: .anywhere,
             explanation: LocationExplanation(
-                title: "Caches des applications",
-                purpose: "Données temporaires utilisées pour accélérer les applications.",
-                deletionImpact: "Les applications peuvent les recréer. Leur prochain lancement peut être plus lent et certaines données hors ligne peuvent disparaître.",
-                confidence: "Emplacement reconnu"
+                title: String(localized: "App caches"),
+                purpose: String(localized: "Temporary data used to speed up apps."),
+                deletionImpact: String(localized: "Apps can recreate them. Their next launch may be slower and some offline data may disappear."),
+                confidence: String(localized: "Known location")
             )
         ),
         Rule(
             location: "Library/Developer/Xcode/DerivedData",
             scope: .home,
             explanation: LocationExplanation(
-                title: "Compilations Xcode",
-                purpose: "Résultats de compilation, index et fichiers intermédiaires produits par Xcode.",
-                deletionImpact: "Les projets devront être recompilés et réindexés. Aucun code source n’est censé se trouver ici.",
-                confidence: "Emplacement reconnu"
+                title: String(localized: "Xcode build data"),
+                purpose: String(localized: "Build products, indexes and intermediate files produced by Xcode."),
+                deletionImpact: String(localized: "Projects will have to be rebuilt and reindexed. No source code is supposed to live here."),
+                confidence: String(localized: "Known location")
             )
         ),
         Rule(
             location: "Library/Developer/CoreSimulator",
             scope: .anywhere,
             explanation: LocationExplanation(
-                title: "Simulateurs Apple",
-                purpose: "Appareils simulés, applications installées et données de test pour iOS et autres plateformes Apple.",
-                deletionImpact: "Peut supprimer les appareils simulés et leurs données locales. Xcode pourra télécharger ou recréer certains composants.",
-                confidence: "Emplacement reconnu"
+                title: String(localized: "Apple simulators"),
+                purpose: String(localized: "Simulated devices, installed apps and test data for iOS and other Apple platforms."),
+                deletionImpact: String(localized: "May delete the simulated devices and their local data. Xcode can download or recreate some components."),
+                confidence: String(localized: "Known location")
             )
         ),
         Rule(
             location: "Library/Application Support",
             scope: .anywhere,
             explanation: LocationExplanation(
-                title: "Données des applications",
-                purpose: "Réglages, bases de données, contenus téléchargés et autres données persistantes des applications.",
-                deletionImpact: "La suppression peut entraîner une perte de réglages ou de données. Il faut identifier l’application concernée avant toute action.",
-                confidence: "Catégorie reconnue, contenu variable"
+                title: String(localized: "App data"),
+                purpose: String(localized: "Settings, databases, downloaded content and other persistent app data."),
+                deletionImpact: String(localized: "Deleting it can lose settings or data. Identify the app it belongs to before doing anything."),
+                confidence: String(localized: "Known category, variable contents")
             )
         ),
         Rule(
             location: "Downloads",
             scope: .home,
             explanation: LocationExplanation(
-                title: "Téléchargements",
-                purpose: "Fichiers téléchargés par le navigateur et d’autres applications.",
-                deletionImpact: "La suppression efface les fichiers concernés. Ils ne sont récupérables que depuis une sauvegarde ou leur source d’origine.",
-                confidence: "Emplacement reconnu"
+                title: String(localized: "Downloads"),
+                purpose: String(localized: "Files downloaded by the browser and other apps."),
+                deletionImpact: String(localized: "Deleting erases these files. They can only be recovered from a backup or their original source."),
+                confidence: String(localized: "Known location")
             )
         ),
         Rule(
             location: ".Trash",
             scope: .home,
             explanation: LocationExplanation(
-                title: "Corbeille",
-                purpose: "Fichiers supprimés mais encore récupérables tant que la corbeille n’est pas vidée.",
-                deletionImpact: "Vider la corbeille rend normalement ces fichiers irrécupérables depuis le Finder.",
-                confidence: "Emplacement reconnu"
+                title: String(localized: "Trash"),
+                purpose: String(localized: "Deleted files that can still be recovered until the Trash is emptied."),
+                deletionImpact: String(localized: "Emptying the Trash normally makes these files unrecoverable from the Finder."),
+                confidence: String(localized: "Known location")
             )
         )
     ]

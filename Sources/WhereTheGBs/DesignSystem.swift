@@ -22,7 +22,7 @@ enum StorageStyle {
 
     /// Excluded clouds are stored with a size of zero: they were not measured.
     static func size(of entry: StorageEntry) -> String {
-        if !entry.isMeasured { return "Non mesuré" }
+        if !entry.isMeasured { return String(localized: "Not measured") }
         if entry.isRemoved { return "—" }
         return ByteCount.string(entry.allocatedSize)
     }
@@ -63,7 +63,7 @@ struct DeltaLabel: View {
         Label(ByteCount.signedString(bytes), systemImage: bytes > 0 ? "arrow.up.right" : bytes < 0 ? "arrow.down.right" : "equal")
             .monospacedDigit()
             .foregroundStyle(isSelected ? Color.primary : bytes > 0 ? StorageStyle.growth : bytes < 0 ? StorageStyle.decrease : StorageStyle.secondaryText)
-            .accessibilityLabel(bytes > 0 ? "Hausse de \(ByteCount.string(bytes))" : bytes < 0 ? "Baisse de \(ByteCount.string(-bytes))" : "Aucune variation")
+            .accessibilityLabel(bytes > 0 ? String(localized: "Increase of \(ByteCount.string(bytes))") : bytes < 0 ? String(localized: "Decrease of \(ByteCount.string(-bytes))") : String(localized: "No change"))
     }
 }
 
@@ -92,7 +92,7 @@ struct ScanPicker: View {
     let title: String
     let scans: [ScanRecord]
     @Binding var selection: UUID?
-    var placeholder = "Choisir un relevé"
+    var placeholder = String(localized: "Choose a snapshot")
 
     var body: some View {
         Picker(title, selection: $selection) {

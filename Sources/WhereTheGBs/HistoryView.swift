@@ -8,12 +8,12 @@ struct HistoryView: View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Tes relevés").font(.title3.weight(.semibold))
-                    Text("Sélectionne une analyse pour retrouver l’état du disque à cette date.")
+                    Text("Your snapshots").font(.title3.weight(.semibold))
+                    Text("Select a snapshot to see the disk as it was on that date.")
                         .font(.callout).foregroundStyle(StorageStyle.secondaryText)
                 }
                 Spacer()
-                Text("\(model.scans.count.formatted()) relevés").font(.callout).foregroundStyle(StorageStyle.secondaryText)
+                Text("\(model.scans.count.formatted()) snapshots").font(.callout).foregroundStyle(StorageStyle.secondaryText)
             }
             .padding(StorageStyle.pageInset)
             Divider()
@@ -27,16 +27,16 @@ struct HistoryView: View {
                         Text(scan.startedAt.formatted(date: .complete, time: .shortened))
                             .fontWeight(.medium)
                         HStack(spacing: 10) {
-                            Text(scan.hadFullDiskAccess ? "\(scan.itemCount.formatted()) éléments" : "Relevé incomplet")
+                            Text(scan.hadFullDiskAccess ? String(localized: "\(scan.itemCount.formatted()) items") : String(localized: "Incomplete snapshot"))
                             Text(scan.scopeDescription).lineLimit(1).truncationMode(.middle)
                             if scan.errorCount > 0 {
-                                Text("\(scan.errorCount.formatted()) \(scan.hadFullDiskAccess ? "zones protégées" : "accès refusés")")
+                                Text(scan.hadFullDiskAccess ? String(localized: "\(scan.errorCount.formatted()) protected areas") : String(localized: "\(scan.errorCount.formatted()) folders denied"))
                             }
                             if scan.excludedCloudCount > 0 {
-                                Text("\(scan.excludedCloudCount.formatted()) clouds exclus")
+                                Text("\(scan.excludedCloudCount.formatted()) clouds excluded")
                             }
                             if !scan.usesCurrentEngine {
-                                Text("Ancien moteur, non comparable aux nouveaux relevés")
+                                Text("Older engine, not comparable with newer snapshots")
                             }
                         }
                         .font(.caption).foregroundStyle(StorageStyle.secondaryText)
@@ -44,7 +44,7 @@ struct HistoryView: View {
                     Spacer(minLength: 16)
                     VStack(alignment: .trailing, spacing: 6) {
                         Text(ByteCount.string(scan.freeSpace)).fontWeight(.medium).monospacedDigit()
-                        Text("disponibles").font(.caption).foregroundStyle(StorageStyle.secondaryText)
+                        Text("available").font(.caption).foregroundStyle(StorageStyle.secondaryText)
                     }
                 }
                 .padding(.vertical, 9)
@@ -53,27 +53,27 @@ struct HistoryView: View {
             .listStyle(.inset)
             Divider()
             HStack(spacing: 16) {
-                Label("Les relevés ne conservent pas le contenu de tes fichiers.", systemImage: "lock.shield")
+                Label("Snapshots never keep the contents of your files.", systemImage: "lock.shield")
                     .font(.callout).foregroundStyle(StorageStyle.secondaryText)
                 Spacer()
-                Button("Supprimer le relevé…", role: .destructive) { scanToDelete = model.selectedScan }
+                Button("Delete Snapshot…", role: .destructive) { scanToDelete = model.selectedScan }
                     .disabled(model.selectedScanID == nil || model.isScanning || model.isExporting)
             }
             .padding(StorageStyle.pageInset)
             .background(StorageStyle.chrome)
         }
-        .confirmationDialog("Supprimer ce relevé ?", isPresented: Binding(
+        .confirmationDialog("Delete this snapshot?", isPresented: Binding(
             get: { scanToDelete != nil },
             set: { if !$0 { scanToDelete = nil } }
         ), titleVisibility: .visible) {
-            Button("Supprimer le relevé", role: .destructive) {
+            Button("Delete Snapshot", role: .destructive) {
                 guard let id = scanToDelete?.id else { return }
                 Task { await model.deleteScan(id: id) }
             }
-            Button("Annuler", role: .cancel) { scanToDelete = nil }
+            Button("Cancel", role: .cancel) { scanToDelete = nil }
         } message: {
             if let scan = scanToDelete {
-                Text("Le relevé du \(scan.startedAt.formatted(date: .abbreviated, time: .shortened)) sera supprimé de l’historique. Les fichiers du Mac ne seront pas modifiés.")
+                Text("The snapshot of \(scan.startedAt.formatted(date: .abbreviated, time: .shortened)) will be removed from the history. Files on your Mac will not be changed.")
             }
         }
     }

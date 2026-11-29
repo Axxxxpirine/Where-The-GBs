@@ -9,9 +9,9 @@ enum DatabaseError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .open(let message): "Impossible d’ouvrir l’historique : \(message)"
-        case .statement(let message): "Requête SQLite invalide : \(message)"
-        case .execution(let message): "Erreur SQLite : \(message)"
+        case .open(let message): String(localized: "Could not open the history: \(message)")
+        case .statement(let message): String(localized: "Invalid SQLite statement: \(message)")
+        case .execution(let message): String(localized: "SQLite error: \(message)")
         }
     }
 }
@@ -302,7 +302,7 @@ final class StorageDatabase: @unchecked Sendable {
         let path = url.path
         if !FileManager.default.fileExists(atPath: path) {
             guard FileManager.default.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
-                throw DatabaseError.open("Création de \(path) impossible")
+                throw DatabaseError.open(String(localized: "Could not create \(path)"))
             }
         }
         for candidate in [path, path + "-wal", path + "-shm"] where FileManager.default.fileExists(atPath: candidate) {
@@ -555,7 +555,7 @@ final class StorageDatabase: @unchecked Sendable {
     }
 
     fileprivate static func errorMessage(_ database: OpaquePointer?) -> String {
-        guard let database, let pointer = sqlite3_errmsg(database) else { return "Erreur inconnue" }
+        guard let database, let pointer = sqlite3_errmsg(database) else { return String(localized: "Unknown error") }
         return String(cString: pointer)
     }
 }
@@ -713,7 +713,7 @@ extension StorageDatabase {
             let records = try readScans()
             let selected = scanIDs.compactMap { id in records.first { $0.id == id && $0.status == .completed } }
             guard !selected.isEmpty, selected.count == scanIDs.count, Set(scanIDs).count == scanIDs.count else {
-                throw DatabaseError.execution("Un relevé à exporter n’est plus disponible.")
+                throw DatabaseError.execution(String(localized: "A snapshot to export is no longer available."))
             }
             try ScanExport.write(to: destination, scans: selected, selectedScanID: selectedScanID, referenceScanID: referenceScanID) { scan, emit in
                 let statement = try Self.prepare(connection, """

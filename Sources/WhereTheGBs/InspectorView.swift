@@ -7,15 +7,15 @@ struct InspectorView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Détails").font(.headline)
+                Text("Details").font(.headline)
                 Spacer()
                 if entry != nil {
                     Button { model.selectedEntry = nil } label: {
                         Image(systemName: "xmark")
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Effacer la sélection")
-                    .help("Effacer la sélection")
+                    .accessibilityLabel("Clear Selection")
+                    .help("Clear Selection")
                 }
             }
             .padding(StorageStyle.pageInset)
@@ -43,29 +43,29 @@ struct InspectorView: View {
                         }
                         if entry.isMeasured && !entry.isRemoved {
                             VStack(spacing: 10) {
-                                detail("Taille logique", StorageStyle.size(entry.logicalSize))
+                                detail("Logical size", StorageStyle.size(entry.logicalSize))
                                 if entry.sharedSize > 0 {
-                                    detail("Partagé avec un clone", StorageStyle.size(entry.sharedSize))
-                                        .help("Copie APFS, par exemple avec Dupliquer dans le Finder : ces blocs appartiennent aussi à un autre fichier et n’occupent le disque qu’une fois.")
+                                    detail("Shared with a clone", StorageStyle.size(entry.sharedSize))
+                                        .help("APFS copy, for example made with Duplicate in the Finder: these blocks also belong to another file and use disk space only once.")
                                 }
                                 if let delta = entry.delta {
                                     HStack {
-                                        Text("Évolution").foregroundStyle(StorageStyle.secondaryText)
+                                        Text("Change").foregroundStyle(StorageStyle.secondaryText)
                                         Spacer()
                                         DeltaLabel(bytes: delta)
                                     }
                                     .font(.callout)
                                     if let reference = model.comparisonScan {
-                                        Text("Depuis le \(reference.startedAt.formatted(date: .abbreviated, time: .shortened))")
+                                        Text("Since \(reference.startedAt.formatted(date: .abbreviated, time: .shortened))")
                                             .font(.caption).foregroundStyle(StorageStyle.secondaryText)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }
                                 }
                                 if let date = entry.modificationDate {
-                                    detail("Modifié le", date.formatted(date: .abbreviated, time: .shortened))
+                                    detail("Modified", date.formatted(date: .abbreviated, time: .shortened))
                                 }
                             }
-                            .help("La taille sur le disque correspond à l’espace alloué. La taille logique correspond à la longueur des fichiers.")
+                            .help("Size on disk is the allocated space. Logical size is the length of the files.")
                         }
                         if let readError = entry.readError, entry.kind != .excludedCloud {
                             Label(readError, systemImage: "exclamationmark.shield")
@@ -74,13 +74,13 @@ struct InspectorView: View {
                         }
                         Divider()
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Emplacement").font(.headline)
+                            Text("Location").font(.headline)
                             Text(entry.path)
                                 .font(.callout.monospaced()).foregroundStyle(StorageStyle.secondaryText)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                             if entry.canReveal {
-                                Button("Afficher dans le Finder", systemImage: "folder") { model.reveal(entry.path) }
+                                Button("Show in Finder", systemImage: "folder") { model.reveal(entry.path) }
                                     .padding(.top, 4)
                             }
                         }
@@ -92,9 +92,9 @@ struct InspectorView: View {
                 }
             } else {
                 ContentUnavailableView {
-                    Label("Tout commence par un dossier", systemImage: "cursorarrow.click")
+                    Label("Start with a folder", systemImage: "cursorarrow.click")
                 } description: {
-                    Text("Sélectionne un élément pour voir sa taille, son emplacement et son rôle lorsqu’il est connu.")
+                    Text("Select an item to see its size, its location and, when known, its role.")
                 }
                 .frame(maxHeight: .infinity)
             }
@@ -110,24 +110,24 @@ struct InspectorView: View {
                 Text(PrivacyRules.explanation.deletionImpact)
                     .foregroundStyle(StorageStyle.secondaryText)
             } else if entry.kind == .aggregate {
-                Text("Petits éléments regroupés").font(.headline)
-                Text("Cette ligne additionne les petits fichiers et dossiers directement contenus ici. Ils sont comptés dans la taille, mais ne sont pas enregistrés individuellement dans l’historique afin de garder les analyses rapides et compactes.")
+                Text("Grouped small items").font(.headline)
+                Text("This row adds up the small files and folders directly inside this folder. They count toward the size, but are not recorded individually in the history, to keep scans fast and compact.")
                     .foregroundStyle(StorageStyle.secondaryText)
             } else if entry.kind == .excludedCloud {
-                Text("Stockage cloud non analysé").font(.headline)
-                Text("Ce fournisseur a été exclu selon les options du relevé. Son contenu n’a pas été parcouru et sa taille n’a pas été mesurée.")
+                Text("Cloud storage not scanned").font(.headline)
+                Text("This provider was excluded by the scan options. Its contents were not browsed and its size was not measured.")
                     .foregroundStyle(StorageStyle.secondaryText)
-                Text("Tu peux l’inclure dans une prochaine analyse depuis le menu Clouds.")
+                Text("You can include it in a later scan from the Clouds menu.")
                     .foregroundStyle(StorageStyle.secondaryText)
             } else if let explanation = KnownLocations.explanation(for: entry.path) {
                 Text(explanation.title).font(.headline)
                 Text(explanation.purpose)
-                Text("En cas de suppression").font(.subheadline.weight(.semibold)).padding(.top, 6)
+                Text("If deleted").font(.subheadline.weight(.semibold)).padding(.top, 6)
                 Text(explanation.deletionImpact).foregroundStyle(StorageStyle.secondaryText)
                 Text(explanation.confidence).font(.caption).foregroundStyle(StorageStyle.secondaryText)
             } else {
-                Text("Rôle non documenté").font(.headline)
-                Text("Where The GBs? connaît sa taille et son emplacement, mais ne peut pas encore expliquer son rôle avec certitude.")
+                Text("Role not documented").font(.headline)
+                Text("Where The GBs? knows its size and location, but cannot yet explain its role with certainty.")
                     .foregroundStyle(StorageStyle.secondaryText)
             }
         }
@@ -136,14 +136,14 @@ struct InspectorView: View {
     }
 
     private func sizeCaption(for entry: StorageEntry) -> String {
-        if !entry.isMeasured { return "Contenu exclu de cette analyse" }
+        if !entry.isMeasured { return String(localized: "Content excluded from this scan") }
         if entry.isRemoved {
-            return "Dans le relevé de référence. Absent de celui-ci : supprimé, déplacé ou devenu trop petit pour être enregistré."
+            return String(localized: "In the reference snapshot. Missing from this one: deleted, moved or now too small to be recorded.")
         }
-        return "Sur le disque"
+        return String(localized: "On disk")
     }
 
-    private func detail(_ label: String, _ value: String) -> some View {
+    private func detail(_ label: LocalizedStringKey, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label).foregroundStyle(StorageStyle.secondaryText)
             Spacer(minLength: 0)

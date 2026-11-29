@@ -263,7 +263,7 @@ final class DiskScannerRegressionTests: XCTestCase {
         XCTAssertTrue(try database.children(scanID: scanID, parentPath: messages.path, comparedWith: nil).isEmpty)
 
         let rows = AppModel.children(of: messages, current: [], removed: [])
-        XCTAssertEqual(rows.map(\.name), ["Contenu personnel non détaillé"])
+        XCTAssertEqual(rows.map(\.name), ["Personal content, not itemized"])
     }
 
     func testFileWithoutMetadataIsNotAnExpandableFolder() async throws {
@@ -355,6 +355,6 @@ final class DiskScannerRegressionTests: XCTestCase {
             name: "Drive", kind: .excludedCloud, logicalSize: 0, allocatedSize: 0, modificationDate: nil,
             isPackage: false, isHidden: false, readError: nil, previousAllocatedSize: nil
         )
-        XCTAssertEqual(StorageStyle.size(of: entry), "Non mesuré")
+        XCTAssertEqual(StorageStyle.size(of: entry), "Not measured")
     }
 }

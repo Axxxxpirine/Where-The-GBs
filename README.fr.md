@@ -2,6 +2,10 @@
 
 Application macOS locale et en lecture seule pour comprendre l’occupation du disque et son évolution entre deux analyses manuelles. Aucun accès réseau, aucune télémétrie, aucune IA. Licence [MIT](LICENSE).
 
+L’interface est disponible en français et en anglais et suit la langue de macOS. Pour en choisir une autre : **Réglages Système → Général → Langue et région → Applications**.
+
+![Vue Espace occupé](docs/screenshots/fr/occupied-light.png)
+
 *English version: [README.md](README.md).*
 
 ## Installer
@@ -69,6 +73,8 @@ swift test
 
 Les vérifications en ligne de commande ne lancent pas la fenêtre de l’application.
 
+Les textes du code sont en anglais ; la traduction française est dans `Support/Localizable.xcstrings`. Après une modification de texte, `./scripts/update-strings.sh` ajoute les nouvelles chaînes au catalogue et liste celles qui n’ont pas encore de traduction.
+
 ## Interface et vérification visuelle
 
 Les trois vues partagent une présentation native macOS, en apparence claire ou sombre :
@@ -77,12 +83,12 @@ Les trois vues partagent une présentation native macOS, en apparence claire ou 
 - **Évolution** : relevé de référence (toujours antérieur) et relevé observé, tailles avant/après, état apparu/disparu/modifié, filtres des hausses et des baisses. Les variations des dossiers comprennent celles de leurs enfants ; les lignes ne s’additionnent pas. « Apparu » et « Disparu » signifient qu’un élément n’est enregistré que dans l’un des deux relevés : il peut être nouveau ou supprimé, ou simplement sous le seuil de 8 Mo dans l’autre relevé, d’où la mention « < 8 Mo ». Dans l’arbre d’Espace occupé, les éléments disparus d’un dossier apparaissent à la suite de ses éléments actuels.
 - **Historique** : sélection d’un relevé, contexte de l’analyse, confirmation datée avant sa suppression.
 
-Les unités suivent le français (Ko, Mo, Go, To). Un cloud exclu est marqué « Non mesuré ».
+Les unités suivent la langue et la région (Ko, Mo, Go, To en français). Un cloud exclu est marqué « Non mesuré ».
 
 ```sh
 ./scripts/render-ui-previews.sh
 ```
 
-Ce script compile un petit outil de rendu et produit les captures de `docs/screenshots/` avec des données entièrement synthétiques. Il utilise une base et des préférences temporaires, ne lance aucune analyse et ne montre ni n’active aucune fenêtre. Ces rendus vérifient la disposition, mais ne remplacent pas un essai interactif dans l’application.
+Ce script compile un petit outil de rendu et produit les captures de `docs/screenshots/` (anglais) et `docs/screenshots/fr/` (français) avec des données entièrement synthétiques. Il utilise une base et des préférences temporaires, ne lance aucune analyse et ne montre ni n’active aucune fenêtre. Ces rendus vérifient la disposition, mais ne remplacent pas un essai interactif dans l’application.
 
 Pour la validation manuelle : ouvrir le bundle local, déplier un dossier, déplacer la sélection avec les flèches, masquer/réafficher les détails, puis essayer les filtres d’Évolution sur deux relevés existants. Réduire la fenêtre et essayer les deux apparences macOS. Aucun nouveau scan n’est nécessaire pour vérifier ces parcours.

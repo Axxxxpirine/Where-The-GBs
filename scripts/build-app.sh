@@ -31,6 +31,10 @@ mkdir -p "$app_bundle/Contents/MacOS" "$app_bundle/Contents/Resources"
 cp "$binary_directory/WhereTheGBs" "$app_bundle/Contents/MacOS/WhereTheGBs"
 cp "$project_root/Support/Info.plist" "$app_bundle/Contents/Info.plist"
 cp "$project_root/Support/AppIcon.icns" "$app_bundle/Contents/Resources/AppIcon.icns"
+# English is the source language; French comes from the string catalog.
+xcrun xcstringstool compile "$project_root/Support/Localizable.xcstrings" --output-directory "$app_bundle/Contents/Resources"
+mkdir -p "$app_bundle/Contents/Resources/en.lproj"
+print "/* English is the development language: keys are the English strings. */" > "$app_bundle/Contents/Resources/en.lproj/Localizable.strings"
 
 # Hardened runtime: this app holds full disk access, so it must refuse injected
 # libraries (DYLD_INSERT_LIBRARIES) that would otherwise inherit that access.

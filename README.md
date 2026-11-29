@@ -6,12 +6,12 @@ Where The GBs? is a small native macOS app that answers that question. It record
 
 ![Occupied space view](docs/screenshots/occupied-light.png)
 
-> The interface is currently in **French** only.
+> Available in **English** and **French**. The app follows your macOS language; to choose another one, go to **System Settings → General → Language & Region → Applications**.
 
 ## Features
 
-- **Occupied space**: browse the whole data volume as a tree sorted by size, with a details panel (⌥⌘I).
-- **Evolution**: pick a reference snapshot and a later one to see what changed, with filters for increases and decreases.
+- **Disk Usage**: browse the whole data volume as a tree sorted by size, with a details panel (⌥⌘I).
+- **Changes**: pick a reference snapshot and a later one to see what changed, with filters for increases and decreases.
 - **History**: every snapshot stays on your Mac in a compact SQLite database, and you can delete any of them.
 - **Accurate sizes**: hard links are counted once, APFS clones are flagged as shared space, and the scanner follows neither symbolic links nor mounted volumes.
 - **Cloud-aware**: files that are only in the cloud are never downloaded. Each provider in `~/Library/CloudStorage` (iCloud Drive, Google Drive, OneDrive, Synology Drive…) can be included or excluded.
@@ -33,15 +33,15 @@ Where The GBs? is a small native macOS app that answers that question. It record
 
 ## How to use it
 
-1. Click **Analyser le disque** (⌘R). A full scan usually takes a few minutes.
+1. Click **Scan Disk** (⌘R). A full scan usually takes a few minutes.
 2. This first snapshot becomes your reference.
-3. When free space drops unexpectedly, scan again with the same cloud selection and open **Évolution**.
+3. When free space drops unexpectedly, scan again with the same cloud selection and open **Changes**.
 
 Some details worth knowing:
 
 - Only files and folders of at least 8 MB are recorded individually; smaller ones are grouped per folder, which keeps scans fast and the history small. All sizes still add up to their parent folders.
-- Folder changes include their children, so the rows in Évolution do not add up.
-- “Apparu” (appeared) and “Disparu” (disappeared) mean an item is recorded in only one of the two snapshots: it may be new or deleted, or simply below the 8 MB threshold in the other one.
+- Folder changes include their children, so the rows in Changes do not add up.
+- “Appeared” and “Disappeared” mean an item is recorded in only one of the two snapshots: it may be new or deleted, or simply below the 8 MB threshold in the other one.
 - Snapshots taken without Full Disk Access, with a different cloud selection or with an older version of the measurement rules are never compared with each other, to avoid false differences.
 - The history lives in `~/Library/Application Support/Where The GBs/history.sqlite` and can only be read by your user account.
 
@@ -57,7 +57,11 @@ The local bundle is signed ad hoc with the hardened runtime: the app holds Full 
 
 You can also open `Package.swift` in Xcode and run the **WhereTheGBs** scheme. For a complete scan, use the bundle built by the script and grant it Full Disk Access.
 
-`./scripts/render-ui-previews.sh` renders the screenshots in `docs/screenshots/` from synthetic data, without scanning anything or showing a window.
+`./scripts/render-ui-previews.sh` renders the screenshots in `docs/screenshots/` (English) and `docs/screenshots/fr/` (French) from synthetic data, without scanning anything or showing a window.
+
+### Localization
+
+The source strings are in English. Translations live in the string catalog `Support/Localizable.xcstrings`, compiled into the app bundle by the build script. After changing user-facing text, run `./scripts/update-strings.sh`: it adds the new strings to the catalog and lists the ones still missing a French translation. Other languages are welcome.
 
 ### Release
 
