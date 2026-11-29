@@ -62,8 +62,13 @@ xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$work/Exp
 
 print "Waiting for Apple (up to 30 minutes)..."
 for attempt in {1..60}; do
-    if xcodebuild -exportNotarizedApp -archivePath "$archive" -exportPath "$work/notarized" >/dev/null 2>&1; then
+    if result="$(xcodebuild -exportNotarizedApp -archivePath "$archive" -exportPath "$work/notarized" 2>&1)"; then
         break
+    fi
+    if [[ $result == *"No Accounts"* ]]; then
+        print -u2 "Xcode has no signed-in Apple account: sign in under Xcode > Settings > Accounts, then run:"
+        print -u2 "  xcodebuild -exportNotarizedApp -archivePath \"$archive\" -exportPath \"$work/notarized\""
+        exit 1
     fi
     (( attempt == 60 )) && { print -u2 "Not notarized yet: run xcodebuild -exportNotarizedApp again later."; exit 1; }
     sleep 30
