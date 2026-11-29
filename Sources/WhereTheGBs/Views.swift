@@ -89,7 +89,7 @@ struct ContentView: View {
                 Label(model.isExporting ? "Export en cours…" : "Exporter", systemImage: "square.and.arrow.up")
             }
             .disabled(!model.canExport)
-            .help("Enregistrer les données au format JSON pour INIA")
+            .help("Enregistrer les données au format JSON")
             cloudMenu
                 .fixedSize()
             if model.isScanning {

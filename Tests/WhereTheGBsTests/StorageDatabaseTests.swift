@@ -42,10 +42,10 @@ final class StorageDatabaseTests: XCTestCase {
         INSERT INTO entries VALUES
             ('\(kept.uuidString)', '/R', NULL, 'Disque', 'directory', 600, 600, NULL, 0, 0, NULL),
             ('\(kept.uuidString)', '/R/Users', '/R', 'Users', 'directory', 600, 600, NULL, 0, 0, NULL),
-            ('\(kept.uuidString)', '/R/Users/joey', '/R/Users', 'joey', 'directory', 600, 600, NULL, 0, 0, NULL),
-            ('\(kept.uuidString)', '/R/Users/joey/Library', '/R/Users/joey', 'Library', 'directory', 600, 600, NULL, 0, 0, NULL),
-            ('\(kept.uuidString)', '/R/Users/joey/Library/Messages', '/R/Users/joey/Library', 'Messages', 'directory', 500, 500, NULL, 0, 0, NULL),
-            ('\(kept.uuidString)', '/R/Users/joey/Library/Messages/secret.jpg', '/R/Users/joey/Library/Messages', 'secret.jpg', 'file', 500, 500, 10, 0, 0, NULL);
+            ('\(kept.uuidString)', '/R/Users/alex', '/R/Users', 'alex', 'directory', 600, 600, NULL, 0, 0, NULL),
+            ('\(kept.uuidString)', '/R/Users/alex/Library', '/R/Users/alex', 'Library', 'directory', 600, 600, NULL, 0, 0, NULL),
+            ('\(kept.uuidString)', '/R/Users/alex/Library/Messages', '/R/Users/alex/Library', 'Messages', 'directory', 500, 500, NULL, 0, 0, NULL),
+            ('\(kept.uuidString)', '/R/Users/alex/Library/Messages/secret.jpg', '/R/Users/alex/Library/Messages', 'secret.jpg', 'file', 500, 500, 10, 0, 0, NULL);
         """)
 
         let database = try StorageDatabase(url: url)
@@ -58,7 +58,7 @@ final class StorageDatabaseTests: XCTestCase {
         let root = try XCTUnwrap(database.children(scanID: kept, parentPath: nil, comparedWith: nil).first)
         XCTAssertEqual(root.name, "Disque")
         XCTAssertEqual(root.allocatedSize, 600)
-        let messages = try XCTUnwrap(database.children(scanID: kept, parentPath: "/R/Users/joey/Library", comparedWith: nil).first)
+        let messages = try XCTUnwrap(database.children(scanID: kept, parentPath: "/R/Users/alex/Library", comparedWith: nil).first)
         XCTAssertEqual(messages.allocatedSize, 500)
         XCTAssertTrue(try database.children(scanID: kept, parentPath: messages.path, comparedWith: nil).isEmpty)
         XCTAssertEqual(try rawInteger("SELECT count(*) FROM paths WHERE path LIKE '%secret%';"), 0)

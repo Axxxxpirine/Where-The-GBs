@@ -334,8 +334,8 @@ final class AppModel: ObservableObject {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = allHistory ? "WhereTheGBs-historique.json" : "WhereTheGBs-\(selectedScan.startedAt.formatted(.iso8601.year().month().day().dateSeparator(.dash))).json"
-        panel.title = "Exporter pour INIA"
-        panel.message = "\(records.count) relevé(s), avec les chemins et les tailles enregistrés, sans le contenu des fichiers. Tu pourras transmettre le fichier JSON à INIA."
+        panel.title = "Exporter en JSON"
+        panel.message = "\(records.count) relevé(s), avec les chemins et les tailles enregistrés, sans le contenu des fichiers."
         panel.prompt = "Exporter"
         isExporting = true
         panel.begin { [weak self] response in
@@ -350,7 +350,7 @@ final class AppModel: ObservableObject {
                     try await Task.detached(priority: .utility) {
                         try database.exportJSON(to: destination, scanIDs: records.map(\.id), selectedScanID: selectedScan.id, referenceScanID: reference?.id)
                     }.value
-                    self.exportMessage = "\(records.count) relevé(s) enregistré(s) dans \(destination.lastPathComponent). Tu peux maintenant joindre ce fichier JSON à ta conversation avec INIA."
+                    self.exportMessage = "\(records.count) relevé(s) enregistré(s) dans \(destination.lastPathComponent). Tu peux l’ouvrir dans un autre outil ou le joindre à une analyse."
                 } catch {
                     self.errorMessage = "Export impossible : \(error.localizedDescription)"
                 }

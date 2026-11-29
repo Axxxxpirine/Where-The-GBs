@@ -1,9 +1,8 @@
 .DS_Store
 .build/
+.swiftpm/
+build/
 dist/
 DerivedData/
 *.xcuserstate
 xcuserdata/
-
-# Generated local UI evidence (synthetic data)
-.impeccable/review/*.png

@@ -1,77 +1,74 @@
 # Where The GBs?
 
-Application macOS locale et en lecture seule pour comprendre l’occupation du disque et son évolution entre deux analyses manuelles.
+**“I lost 10 GB while I was working. Where did they go?”**
 
-## Construire l’application locale
+Where The GBs? is a small native macOS app that answers that question. It records a snapshot of your internal disk, then compares it with a later one to show exactly which folders grew, shrank, appeared or disappeared. It is read-only: it never deletes, moves or “cleans” anything.
 
-```sh
-./scripts/build-app.sh
-```
+![Occupied space view](docs/screenshots/occupied-light.png)
 
-Le résultat se trouve dans `dist/Where The GBs.app`. Le script compile en mode Release, crée un bundle macOS et applique une signature locale ad hoc avec le runtime renforcé (*hardened runtime*) : l’application détient l’accès complet au disque et doit donc refuser les bibliothèques injectées. Il ne lance pas l’application. Après une nouvelle compilation, macOS peut demander d’ajouter à nouveau le bundle à l’accès complet au disque.
+> The interface is currently in **French** only.
 
-Au premier lancement, ajoute cette application dans **Réglages Système > Confidentialité et sécurité > Accès complet au disque**, puis relance-la. Cette permission est nécessaire pour que le résultat ne masque pas les dossiers protégés.
+## Features
 
-## Travailler dans Xcode
+- **Occupied space**: browse the whole data volume as a tree sorted by size, with a details panel (⌥⌘I).
+- **Evolution**: pick a reference snapshot and a later one to see what changed, with filters for increases and decreases.
+- **History**: every snapshot stays on your Mac in a compact SQLite database, and you can delete any of them.
+- **Accurate sizes**: hard links are counted once, APFS clones are flagged as shared space, and the scanner follows neither symbolic links nor mounted volumes.
+- **Cloud-aware**: files that are only in the cloud are never downloaded. Each provider in `~/Library/CloudStorage` (iCloud Drive, Google Drive, OneDrive, Synology Drive…) can be included or excluded.
+- **Private by design**: no network access, no telemetry, no AI. The contents of protected personal folders (Mail, Messages, Safari, Contacts…) are measured but never listed in the history.
+- **JSON export** (⇧⌘E): export a snapshot and its reference, or the whole history, with paths, sizes, dates and interpretation notes, so you can analyse it in another tool.
 
-1. Ouvrir `Package.swift` dans Xcode.
-2. Sélectionner le schéma **WhereTheGBs** et **My Mac**.
-3. Lancer l’application.
-4. Pour une analyse réellement complète, utiliser le bundle construit ci-dessus et lui accorder l’accès complet au disque.
+![Evolution view](docs/screenshots/evolution-light.png)
 
-Le bouton **Analyser le disque** (⌘R) parcourt le volume de données interne. L’historique SQLite est conservé dans `~/Library/Application Support/Where The GBs/history.sqlite`, lisible par ton seul compte. Chaque chemin n’y est stocké qu’une fois, quel que soit le nombre de relevés. Le journal SQLite est vidé après chaque analyse et la suppression d’un relevé rend immédiatement l’espace au disque. Un historique créé par une version antérieure est converti automatiquement au premier lancement ; ne pas rouvrir ensuite une ancienne version de l’application.
+## Requirements
 
-Un relevé effectué sans accès complet au disque reste signalé comme incomplet. L’application guide alors vers les réglages macOS et empêche une nouvelle analyse tant que l’autorisation n’est pas active.
-Les relevés partiels et les relevés réalisés avec accès complet ne sont jamais comparés entre eux.
-L’état de l’autorisation est estimé en vérifiant l’accès à des dossiers utilisateur réellement protégés (Messages, Mail, Safari, Cookies…) ; la base interne de confidentialité de macOS n’est pas utilisée comme indicateur. Il est réévalué à chaque retour dans l’application. Si aucun de ces dossiers n’existe, l’analyse n’est pas bloquée.
-Les quelques zones que macOS garde inaccessibles même avec cette autorisation sont signalées comme protégées et n’empêchent pas le relevé de servir de référence.
+- macOS 14 Sonoma or later, on Apple Silicon or Intel.
+- **Full Disk Access**: without it, macOS hides protected folders and the snapshot would be incomplete. The app detects this, guides you to the setting and marks incomplete snapshots.
 
-Le scanner utilise un parcours physique du système de fichiers, sur un fil d’exécution dédié : il ne suit ni les liens symboliques ni les volumes montés à l’intérieur du disque. Toutes les tailles restent comptées dans leurs dossiers. Pour garder l’analyse et l’historique rapides, seuls les fichiers et dossiers d’au moins 8 Mo (8 000 000 octets) sont enregistrés individuellement ; les autres apparaissent sous « Petits éléments regroupés » dans leur dossier direct. Une analyse annulée est entièrement abandonnée et n’occupe pas d’espace dans l’historique.
+## Install
 
-Précision des tailles :
+1. Download `WhereTheGBs.zip` from the [latest release](https://github.com/Axxxxpirine/Where-The-GBs/releases/latest). It is signed with a Developer ID and notarized by Apple.
+2. Unzip it and move **Where The GBs?** to your Applications folder.
+3. Open it, then add it under **System Settings → Privacy & Security → Full Disk Access** and relaunch it.
 
-- Un fichier possédant plusieurs liens physiques n’est compté qu’une fois.
-- Une copie APFS (clone, par exemple « Dupliquer » dans le Finder) partage ses blocs avec l’original. Chaque fichier reste compté en entier, mais l’espace partagé est indiqué dans les détails et dans Évolution : un nouveau clone de 10 Go peut apparaître sans que l’espace libre ne baisse.
-- Les fichiers cloud non téléchargés ne sont jamais téléchargés par l’analyse ; un dossier cloud non téléchargé est signalé comme non parcouru.
-- Les dossiers personnels protégés (Mail, Messages, Safari, Cookies, Contacts, historique d’appels, Notes, HomeKit, Suggestions) sont mesurés, mais leur contenu n’est pas détaillé dans l’historique, pour ne pas exposer ces noms de fichiers aux autres applications du compte.
+## How to use it
 
-Les règles de mesure portent un numéro de version. Un relevé produit par une version précédente du moteur reste consultable, mais il n’est pas comparé aux nouveaux relevés : la première analyse avec le nouveau moteur devient la nouvelle référence.
+1. Click **Analyser le disque** (⌘R). A full scan usually takes a few minutes.
+2. This first snapshot becomes your reference.
+3. When free space drops unexpectedly, scan again with the same cloud selection and open **Évolution**.
 
-Le menu **Clouds** contrôle les fournisseurs présents dans `~/Library/CloudStorage`. L’analyse cloud est désactivée par défaut. Elle peut être activée globalement, puis chaque fournisseur — Google Drive, OneDrive, Synology Drive ou autre — peut être coché séparément. Les fournisseurs exclus restent signalés dans le relevé, avec une taille inconnue, sans que leur arborescence soit parcourue.
+Some details worth knowing:
 
-Le premier relevé fiable devient le point de référence. Il permet d’explorer l’état actuel. Après une période de travail ou une baisse inattendue de l’espace libre, relancer l’analyse avec la même sélection de clouds alimente l’onglet **Évolution**. Les relevés ayant des sélections cloud différentes ne sont pas proposés ensemble, afin d’éviter de fausses variations.
+- Only files and folders of at least 8 MB are recorded individually; smaller ones are grouped per folder, which keeps scans fast and the history small. All sizes still add up to their parent folders.
+- Folder changes include their children, so the rows in Évolution do not add up.
+- “Apparu” (appeared) and “Disparu” (disappeared) mean an item is recorded in only one of the two snapshots: it may be new or deleted, or simply below the 8 MB threshold in the other one.
+- Snapshots taken without Full Disk Access, with a different cloud selection or with an older version of the measurement rules are never compared with each other, to avoid false differences.
+- The history lives in `~/Library/Application Support/Where The GBs/history.sqlite` and can only be read by your user account.
 
-## Exporter pour INIA
-
-Le menu **Exporter** propose le relevé sélectionné avec sa référence compatible, ou tout l’historique. Le raccourci **⇧⌘E** exporte le relevé et sa référence. Choisir un emplacement, puis joindre le fichier `.json` à la conversation avec INIA.
-
-L’export contient tous les éléments enregistrés des relevés choisis, même ceux qui ne sont pas affichés à l’écran : chemins, tailles en octets, dates, erreurs de lecture, clouds et règles de mesure. Il inclut des notes d’interprétation pour éviter de compter deux fois les dossiers et leurs enfants, ou de confondre un élément non mesuré avec un élément vide. Les valeurs brutes de chaque relevé permettent de calculer les évolutions.
-
-Les noms et chemins sont conservés ; le contenu des fichiers n’est pas exporté. Aucun envoi automatique n’est effectué. Le JSON est écrit en arrière-plan, avec des permissions limitées au compte utilisateur. Un export interrompu ne remplace pas un fichier existant par un fichier partiel.
-
-## Développement
+## Build from source
 
 ```sh
 swift build
 swift test
+./scripts/build-app.sh            # dist/Where The GBs.app, ad hoc signature, for this Mac
 ```
 
-Les vérifications en ligne de commande ne lancent pas la fenêtre de l’application.
+The local bundle is signed ad hoc with the hardened runtime: the app holds Full Disk Access, so it must refuse injected libraries. macOS may ask you to grant Full Disk Access again after each rebuild.
 
-## Interface et vérification visuelle
+You can also open `Package.swift` in Xcode and run the **WhereTheGBs** scheme. For a complete scan, use the bundle built by the script and grant it Full Disk Access.
 
-Les trois vues partagent une présentation native macOS, en apparence claire ou sombre :
+`./scripts/render-ui-previews.sh` renders the screenshots in `docs/screenshots/` from synthetic data, without scanning anything or showing a window.
 
-- **Espace occupé** : racine ouverte au chargement, sélection native à la souris ou au clavier, repères de taille, panneau de détails masquable avec ⌥⌘I.
-- **Évolution** : relevé de référence (toujours antérieur) et relevé observé, tailles avant/après, état apparu/disparu/modifié, filtres des hausses et des baisses. Les variations des dossiers comprennent celles de leurs enfants ; les lignes ne s’additionnent pas. « Apparu » et « Disparu » signifient qu’un élément n’est enregistré que dans l’un des deux relevés : il peut être nouveau ou supprimé, ou simplement sous le seuil de 8 Mo dans l’autre relevé, d’où la mention « < 8 Mo ». Dans l’arbre d’Espace occupé, les éléments disparus d’un dossier apparaissent à la suite de ses éléments actuels.
-- **Historique** : sélection d’un relevé, contexte de l’analyse, confirmation datée avant sa suppression.
-
-Les unités suivent le français (Ko, Mo, Go, To). Un cloud exclu est marqué « Non mesuré ».
+### Release
 
 ```sh
-./scripts/render-ui-previews.sh
+./scripts/notarize.sh             # universal build, Developer ID signature, notarization
 ```
 
-Ce script compile un petit outil de rendu et produit des captures dans `.impeccable/review/` avec des données entièrement synthétiques. Il utilise une base et des préférences temporaires, ne lance aucune analyse et ne montre ni n’active aucune fenêtre. Ces rendus vérifient la disposition, mais ne remplacent pas un essai interactif dans l’application.
+The script picks the Developer ID Application certificate from your keychain (or `SIGN_IDENTITY`), notarizes the app with the Apple account signed in to Xcode, and writes `dist/WhereTheGBs.zip`.
 
-Pour la validation manuelle : ouvrir le bundle local, déplier un dossier, déplacer la sélection avec les flèches, masquer/réafficher les détails, puis essayer les filtres d’Évolution sur deux relevés existants. Réduire la fenêtre et essayer les deux apparences macOS. Aucun nouveau scan n’est nécessaire pour vérifier ces parcours.
+## License
+
+[MIT](LICENSE). Security reports: see [SECURITY.md](SECURITY.md).
+
+A French version of this README is available in [README.fr.md](README.fr.md).

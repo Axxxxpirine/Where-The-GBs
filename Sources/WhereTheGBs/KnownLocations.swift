@@ -9,7 +9,7 @@ struct LocationExplanation: Sendable {
 
 /// Locations relative to a home folder, whatever volume root the scan used.
 enum HomePath {
-    /// `…/Users/joey/Library/Mail` → `Library/Mail`. Uses the first `Users` component,
+    /// `…/Users/alex/Library/Mail` → `Library/Mail`. Uses the first `Users` component,
     /// so a project folder named `Users` deeper in a home is not mistaken for a home.
     static func relativePath(of path: String) -> String? {
         let components = path.split(separator: "/", omittingEmptySubsequences: true)
