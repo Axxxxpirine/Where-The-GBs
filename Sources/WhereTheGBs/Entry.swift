@@ -15,10 +15,20 @@ enum Entry {
             }
             BackgroundScan.run(jobID: jobID)
         } else if arguments.contains("--mcp") {
-            FileHandle.standardError.write(Data("MCP mode is not available yet.\n".utf8))
-            exit(64)
+            runMCPServer()
         } else {
             WhereTheGBsApp.main()
+        }
+    }
+
+    private static func runMCPServer() -> Never {
+        do {
+            let tools = MCPTools(databaseURL: try StorageDatabase.defaultURL(), launcher: OpenScanLauncher())
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+            MCPServer(tools: tools, version: version).run()
+        } catch {
+            FileHandle.standardError.write(Data("Where The GBs? MCP: \(error.localizedDescription)\n".utf8))
+            exit(1)
         }
     }
 }
