@@ -1,6 +1,6 @@
 import SwiftUI
 
-@main
+
 struct WhereTheGBsApp: App {
     @StateObject private var model = AppModel()
 
