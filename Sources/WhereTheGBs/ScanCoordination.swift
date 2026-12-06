@@ -36,6 +36,17 @@ final class ScanLock {
         return ScanLock(descriptor: descriptor)
     }
 
+    /// Retries for a short while: maintenance, a deletion or another process's probe
+    /// may hold the lock for a moment.
+    static func acquire(in directory: URL, waitingUpTo timeout: TimeInterval) async throws -> ScanLock? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            if let lock = try tryAcquire(in: directory) { return lock }
+            guard Date() < deadline else { return nil }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
     static func isHeld(in directory: URL) -> Bool {
         guard let lock = try? tryAcquire(in: directory) else { return true }
         lock.release()
@@ -143,11 +154,14 @@ struct ScanCancelRequest {
 /// What another process sees of the current scan. The lock is checked before the
 /// status: a scan writes its final status before releasing the lock, so a free lock
 /// next to a "running" status can only mean the scan was interrupted.
+/// Maintenance, deletions and schema updates hold the same lock without a running
+/// status: that is "busy", never a scan.
 struct ScanObservation: Sendable {
     let lockHeld: Bool
     let status: ScanStatus?
 
-    var isRunning: Bool { lockHeld }
+    var isRunning: Bool { lockHeld && status?.state == .running }
+    var isBusy: Bool { lockHeld && !isRunning }
     var isInterrupted: Bool { !lockHeld && status?.state == .running }
 
     static func current(in directory: URL) -> ScanObservation {

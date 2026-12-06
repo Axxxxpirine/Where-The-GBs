@@ -8,6 +8,8 @@ final class MCPTools: MCPToolProvider {
     private let startTimeout: TimeInterval
     private let volumeURL: URL
     private let home: String
+    /// Jobs this server launched that have not written a status yet (slow first launch).
+    private var pendingJobs: [UUID: Date] = [:]
 
     private var directory: URL { databaseURL.deletingLastPathComponent() }
 
@@ -135,22 +137,41 @@ final class MCPTools: MCPToolProvider {
     }
 
     private func startScan() async throws -> [String: Any] {
-        if ScanLock.isHeld(in: directory) {
+        // Maintenance or a deletion holds the history for a moment: wait for it.
+        var observation = ScanObservation.current(in: directory)
+        let busyDeadline = Date().addingTimeInterval(startTimeout)
+        while observation.isBusy && Date() < busyDeadline {
+            try await Task.sleep(nanoseconds: 200_000_000)
+            observation = ScanObservation.current(in: directory)
+        }
+        if observation.isRunning {
             return ["started": false, "reason": "alreadyRunning", "status": statusObject(jobID: nil)]
+        }
+        if observation.isBusy {
+            return ["started": false, "reason": "historyBusy", "detail": "The history is being updated or compacted. Try again in a moment."]
         }
         let jobID = UUID()
         try launcher.launch(jobID: jobID)
+        pendingJobs[jobID] = Date()
         let store = ScanStatusStore(directory: directory)
         let deadline = Date().addingTimeInterval(startTimeout)
         while Date() < deadline {
             try await Task.sleep(nanoseconds: 200_000_000)
             guard let status = store.read(), status.jobID == jobID else { continue }
+            pendingJobs[jobID] = nil
             if status.state == .failed {
                 throw ToolError(message: Self.explain(failure: status.failure))
             }
             return ["started": true, "jobID": jobID.uuidString, "status": statusObject(jobID: jobID)]
         }
-        throw ToolError(message: "The background scan did not start within \(Int(startTimeout)) s. Check that Where The GBs? is installed in /Applications and has Full Disk Access.")
+        // A first launch after an install can take longer (Gatekeeper, history update).
+        return [
+            "started": false,
+            "pending": true,
+            "jobID": jobID.uuidString,
+            "detail": "macOS is still launching the background scan. Call scan_status with this job_id in a few seconds.",
+            "suggestedPollIntervalSeconds": 5
+        ]
     }
 
     private func scanStatus(_ arguments: [String: Any]) throws -> [String: Any] {
@@ -160,20 +181,21 @@ final class MCPTools: MCPToolProvider {
 
     private func statusObject(jobID: UUID?) -> [String: Any] {
         let observation = ScanObservation.current(in: directory)
-        guard let status = observation.status else {
-            return ["state": observation.isRunning ? "running" : "none", "suggestedPollIntervalSeconds": 5]
-        }
-        if let jobID, jobID != status.jobID {
+        if let jobID, observation.status?.jobID != jobID {
+            if let launched = pendingJobs[jobID], Date().timeIntervalSince(launched) < 60 {
+                return ["state": "starting", "jobID": jobID.uuidString, "suggestedPollIntervalSeconds": 5]
+            }
             return ["state": "unknown", "jobID": jobID.uuidString, "detail": "This job did not start or was replaced by a later scan."]
         }
-        let state: String
-        if observation.isInterrupted {
-            state = "interrupted"
-        } else if observation.isRunning && status.state != .running {
-            state = "running"
-        } else {
-            state = status.state.rawValue
+        if observation.isBusy {
+            // Never report an old snapshot while the history is held by upkeep work.
+            return ["state": "busy", "detail": "The history is being updated or compacted; no scan is running.", "suggestedPollIntervalSeconds": 5]
         }
+        guard let status = observation.status else {
+            return ["state": "none", "suggestedPollIntervalSeconds": 5]
+        }
+        if let jobID { pendingJobs[jobID] = nil }
+        let state = observation.isInterrupted ? "interrupted" : status.state.rawValue
         let elapsed = Int((status.finishedAt ?? Date()).timeIntervalSince(status.startedAt))
         return Self.compact([
             "state": state,

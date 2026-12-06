@@ -9,6 +9,7 @@ final class ScanJob: @unchecked Sendable {
     private let rootURL: URL
     private let minimumRecordedFileSize: Int64
     private let tickInterval: TimeInterval
+    private let lockWait: TimeInterval
     private let directory: URL
 
     init(
@@ -17,7 +18,8 @@ final class ScanJob: @unchecked Sendable {
         origin: ScanStatus.Origin,
         rootURL: URL = DiskScanner.defaultRootURL,
         minimumRecordedFileSize: Int64 = DiskScanner.defaultMinimumRecordedFileSize,
-        tickInterval: TimeInterval = 1
+        tickInterval: TimeInterval = 1,
+        lockWait: TimeInterval = 1
     ) {
         self.database = database
         self.jobID = jobID
@@ -25,6 +27,7 @@ final class ScanJob: @unchecked Sendable {
         self.rootURL = rootURL
         self.minimumRecordedFileSize = minimumRecordedFileSize
         self.tickInterval = tickInterval
+        self.lockWait = lockWait
         directory = database.url.deletingLastPathComponent()
     }
 
@@ -49,7 +52,9 @@ final class ScanJob: @unchecked Sendable {
         options: DiskScanner.Options,
         progress: @escaping @Sendable (ScanProgress) -> Void = { _ in }
     ) async throws -> UUID {
-        guard let lock = try ScanLock.tryAcquire(in: directory) else { throw DatabaseError.scanInProgress }
+        guard let lock = try await ScanLock.acquire(in: directory, waitingUpTo: lockWait) else {
+            throw DatabaseError.scanInProgress
+        }
         let store = ScanStatusStore(directory: directory)
         let cancelRequest = ScanCancelRequest(directory: directory)
         let started = Date()

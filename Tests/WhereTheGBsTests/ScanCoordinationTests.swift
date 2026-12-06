@@ -134,4 +134,27 @@ final class ScanCoordinationTests: XCTestCase {
         _ = try await job.run(options: .withoutClouds)
         XCTAssertFalse(ScanObservation.current(in: directory).isInterrupted)
     }
+
+    func testLockHeldWithoutRunningStatusIsBusyNotRunning() throws {
+        try ScanStatusStore(directory: directory).write(ScanStatus(
+            jobID: UUID(), origin: .agent, state: .completed, startedAt: Date(), updatedAt: Date(), finishedAt: Date(),
+            itemCount: 3, bytesSeen: 3, errorCount: 0, scanID: UUID(), failure: nil
+        ))
+        let maintenance = try XCTUnwrap(ScanLock.tryAcquire(in: directory))
+        defer { maintenance.release() }
+        let observation = ScanObservation.current(in: directory)
+        XCTAssertFalse(observation.isRunning, "Maintenance or a deletion holds the lock, not a scan")
+        XCTAssertTrue(observation.isBusy)
+        XCTAssertFalse(observation.isInterrupted)
+    }
+
+    func testJobWaitsBrieflyForTheLock() async throws {
+        let root = try makeTree()
+        let database = try StorageDatabase(url: directory.appendingPathComponent("history.sqlite"))
+        let maintenance = try XCTUnwrap(ScanLock.tryAcquire(in: directory))
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { maintenance.release() }
+        let job = ScanJob(database: database, jobID: UUID(), origin: .agent, rootURL: root, minimumRecordedFileSize: 0, lockWait: 3)
+        let scanID = try await job.run(options: .withoutClouds)
+        XCTAssertEqual(ScanStatusStore(directory: directory).read()?.scanID, scanID)
+    }
 }

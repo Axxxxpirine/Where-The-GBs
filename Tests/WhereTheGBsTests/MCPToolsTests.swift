@@ -93,9 +93,15 @@ final class MCPToolsTests: XCTestCase {
 
     func testStartScanTwiceReportsAlreadyRunning() async throws {
         let launcher = FakeLauncher(writingStatusIn: directory)
+        let running = UUID()
+        try ScanStatusStore(directory: directory).write(ScanStatus(
+            jobID: running, origin: .app, state: .running, startedAt: Date(), updatedAt: Date(), finishedAt: nil,
+            itemCount: 1, bytesSeen: 1, errorCount: 0, scanID: nil, failure: nil
+        ))
         let lock = try XCTUnwrap(ScanLock.tryAcquire(in: directory))
         defer { lock.release() }
         let result = try await call(tools(launcher: launcher), "start_scan")
+        XCTAssertEqual((result.json["status"] as? [String: Any])?["jobID"] as? String, running.uuidString)
         XCTAssertFalse(result.isError)
         XCTAssertEqual(result.json["started"] as? Bool, false)
         XCTAssertEqual(result.json["reason"] as? String, "alreadyRunning")
@@ -113,9 +119,38 @@ final class MCPToolsTests: XCTestCase {
         XCTAssertEqual(started.json["jobID"] as? String, launcher.launched.first?.uuidString)
 
         let silent = FakeLauncher(writingStatusIn: nil)
-        let failed = try await call(tools(launcher: silent, startTimeout: 0.3), "start_scan")
-        XCTAssertTrue(failed.isError)
-        XCTAssertEqual(silent.launched.count, 1)
+        let tools = tools(launcher: silent, startTimeout: 0.3)
+        let pending = try await call(tools, "start_scan")
+        XCTAssertFalse(pending.isError, "A slow first launch is not a failure")
+        XCTAssertEqual(pending.json["started"] as? Bool, false)
+        XCTAssertEqual(pending.json["pending"] as? Bool, true)
+        let jobID = try XCTUnwrap(pending.json["jobID"] as? String)
+        XCTAssertEqual(silent.launched.map(\.uuidString), [jobID])
+        let status = try await call(tools, "scan_status", ["job_id": jobID])
+        XCTAssertEqual(status.json["state"] as? String, "starting")
+    }
+
+    func testMaintenanceIsNotReportedAsAScan() async throws {
+        let old = UUID()
+        try ScanStatusStore(directory: directory).write(ScanStatus(
+            jobID: UUID(), origin: .agent, state: .completed, startedAt: Date(), updatedAt: Date(), finishedAt: Date(),
+            itemCount: 5, bytesSeen: 5, errorCount: 0, scanID: old, failure: nil
+        ))
+        let maintenance = try XCTUnwrap(ScanLock.tryAcquire(in: directory))
+        let status = try await call(tools(), "scan_status")
+        XCTAssertEqual(status.json["state"] as? String, "busy")
+        XCTAssertNil(status.json["scanID"], "An old snapshot must not look like the result of a scan in progress")
+
+        let launcher = FakeLauncher(writingStatusIn: directory)
+        let busy = try await call(tools(launcher: launcher, startTimeout: 0.3), "start_scan")
+        XCTAssertEqual(busy.json["started"] as? Bool, false)
+        XCTAssertEqual(busy.json["reason"] as? String, "historyBusy")
+        XCTAssertTrue(launcher.launched.isEmpty)
+
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { maintenance.release() }
+        let started = try await call(tools(launcher: launcher, startTimeout: 3), "start_scan")
+        XCTAssertEqual(started.json["started"] as? Bool, true, started.text)
+        XCTAssertEqual(launcher.launched.count, 1)
     }
 
     func testCompareDefaultsToLatestAndRefusesIncompatiblePairs() async throws {

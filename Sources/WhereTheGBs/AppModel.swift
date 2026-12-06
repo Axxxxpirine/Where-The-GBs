@@ -137,17 +137,14 @@ final class AppModel: ObservableObject {
     func checkBackgroundScan() {
         guard !isScanning, let historyDirectory else { return }
         let observation = ScanObservation.current(in: historyDirectory)
-        if observation.isRunning {
-            let status = observation.status?.state == .running ? observation.status : nil
-            if backgroundStatus == nil || status != nil {
-                backgroundStatus = status ?? ScanStatus(
-                    jobID: UUID(), origin: .agent, state: .running, startedAt: Date(), updatedAt: Date(),
-                    finishedAt: nil, itemCount: 0, bytesSeen: 0, errorCount: 0, scanID: nil, failure: nil
-                )
-            }
-        } else if backgroundStatus != nil {
+        // Only a running status means a scan: maintenance and deletions hold the same lock.
+        if observation.isRunning, let status = observation.status {
+            backgroundStatus = status
+        } else if let shown = backgroundStatus {
             backgroundStatus = nil
-            Task { await refreshScans(selecting: observation.status?.scanID) }
+            let finished = observation.status
+            let newScan = finished?.jobID == shown.jobID && finished?.state == .completed ? finished?.scanID : nil
+            Task { await refreshScans(selecting: newScan) }
         }
     }
 

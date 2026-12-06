@@ -70,7 +70,8 @@ enum BackgroundScan {
                 source.resume()
                 signalSource = source
                 let options = ScanSettings.options(defaults: .standard, hasFullDiskAccess: true)
-                _ = try await ScanJob(database: database, jobID: jobID, origin: .agent).run(options: options)
+                // Maintenance after the previous scan may still hold the history for a moment.
+                _ = try await ScanJob(database: database, jobID: jobID, origin: .agent, lockWait: 15).run(options: options)
             } catch {
                 // The status file already says why, or another scan holds the lock.
                 FileHandle.standardError.write(Data("Where The GBs? background scan: \(error.localizedDescription)\n".utf8))
