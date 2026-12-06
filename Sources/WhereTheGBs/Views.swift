@@ -36,12 +36,14 @@ struct ContentView: View {
             }
             if model.isScanning {
                 scanProgress
+            } else if let status = model.backgroundStatus {
+                backgroundProgress(status)
             }
             Divider()
             if !model.hasLoadedHistory {
                 ProgressView("Loading history…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if model.scans.isEmpty && !model.isScanning {
+            } else if model.scans.isEmpty && !model.isScanBusy {
                 emptyState
             } else if model.scans.isEmpty {
                 ContentUnavailableView("Scan in progress", systemImage: "internaldrive", description: Text("Folders will appear when the scan finishes. You can cancel it at any time."))
@@ -100,6 +102,8 @@ struct ContentView: View {
                 .fixedSize()
             if model.isScanning {
                 Button("Cancel Scan", role: .cancel) { model.cancelScan() }
+            } else if model.backgroundStatus != nil {
+                Button("Cancel Scan", role: .cancel) { model.cancelBackgroundScan() }
             } else if !model.hasFullDiskAccess {
                 Button("Grant Access", systemImage: "lock.open") {
                     model.openFullDiskAccessSettings()
@@ -165,7 +169,7 @@ struct ContentView: View {
         } label: {
             Label(model.cloudSelectionSummary, systemImage: model.includeCloudStorage ? "cloud" : "cloud.slash")
         }
-        .disabled(model.isScanning)
+        .disabled(model.isScanBusy)
         .help("Choose the cloud storage included in the next scan")
     }
 
@@ -186,6 +190,32 @@ struct ContentView: View {
         .padding(.vertical, 12)
         .background(StorageStyle.chrome)
         .accessibilityElement(children: .combine)
+    }
+
+    /// A scan from another process: counters only, never the current path.
+    private func backgroundProgress(_ status: ScanStatus) -> some View {
+        HStack(spacing: 12) {
+            ProgressView().controlSize(.small)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(backgroundSummary(status)).font(.callout.monospacedDigit())
+                Text(status.origin == .agent
+                     ? String(localized: "Started by an AI agent. The snapshot will appear when the scan finishes.")
+                     : String(localized: "Started in another window. The snapshot will appear when the scan finishes."))
+                    .font(.caption).foregroundStyle(StorageStyle.secondaryText)
+            }
+            Spacer(minLength: 0)
+            Text("Scan in progress in the background").font(.callout.weight(.medium))
+        }
+        .padding(.horizontal, StorageStyle.pageInset)
+        .padding(.vertical, 12)
+        .background(StorageStyle.chrome)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func backgroundSummary(_ status: ScanStatus) -> String {
+        let elapsed = max(1, Int(Date().timeIntervalSince(status.startedAt)))
+        let duration = elapsed >= 60 ? "\(elapsed / 60) min \(elapsed % 60) s" : "\(elapsed) s"
+        return String(localized: "\(status.itemCount.formatted()) items · \(ByteCount.string(status.bytesSeen)) · \(duration)")
     }
 
     private var progressSummary: String {

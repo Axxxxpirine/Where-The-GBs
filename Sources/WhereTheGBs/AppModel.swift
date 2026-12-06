@@ -21,6 +21,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var isExporting = false
     @Published var exportMessage: String?
     @Published var isScanning = false
+    /// A scan run by another process (usually started by an AI agent through MCP).
+    @Published private(set) var backgroundStatus: ScanStatus?
     @Published var scanStartedAt: Date?
     @Published var progress = ScanProgress.idle
     @Published var errorMessage: String?
@@ -29,7 +31,7 @@ final class AppModel: ObservableObject {
     @Published var selectedCloudProviderNames: Set<String> = []
 
     private(set) var database: StorageDatabase?
-    private var scanner: DiskScanner?
+    private var backgroundTimer: Timer?
     private var scanTask: Task<Void, Never>?
     private var reloadTask: Task<Void, Never>?
     private var maintenanceTask: Task<Void, Never>?
@@ -45,7 +47,6 @@ final class AppModel: ObservableObject {
         do {
             let database = try StorageDatabase(url: databaseURL ?? StorageDatabase.defaultURL())
             self.database = database
-            scanner = DiskScanner(database: database)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -116,6 +117,47 @@ final class AppModel: ObservableObject {
         refreshCloudProviders()
         await refreshScans()
         runMaintenance()
+        watchBackgroundScans()
+    }
+
+    var isScanBusy: Bool { isScanning || backgroundStatus != nil }
+
+    private var historyDirectory: URL? { database?.url.deletingLastPathComponent() }
+
+    /// Polls the shared scan lock once a second. When a scan from another process
+    /// ends, the history is reloaded to show its snapshot.
+    private func watchBackgroundScans() {
+        guard backgroundTimer == nil else { return }
+        checkBackgroundScan()
+        backgroundTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkBackgroundScan() }
+        }
+    }
+
+    func checkBackgroundScan() {
+        guard !isScanning, let historyDirectory else { return }
+        let observation = ScanObservation.current(in: historyDirectory)
+        if observation.isRunning {
+            let status = observation.status?.state == .running ? observation.status : nil
+            if backgroundStatus == nil || status != nil {
+                backgroundStatus = status ?? ScanStatus(
+                    jobID: UUID(), origin: .agent, state: .running, startedAt: Date(), updatedAt: Date(),
+                    finishedAt: nil, itemCount: 0, bytesSeen: 0, errorCount: 0, scanID: nil, failure: nil
+                )
+            }
+        } else if backgroundStatus != nil {
+            backgroundStatus = nil
+            Task { await refreshScans(selecting: observation.status?.scanID) }
+        }
+    }
+
+    func cancelBackgroundScan() {
+        guard let backgroundStatus, let historyDirectory else { return }
+        do {
+            try ScanCancelRequest(directory: historyDirectory).request(jobID: backgroundStatus.jobID)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     func startScan() {
@@ -124,7 +166,7 @@ final class AppModel: ObservableObject {
             openFullDiskAccessSettings()
             return
         }
-        guard !isScanning, !isExporting, let scanner else { return }
+        guard !isScanBusy, !isExporting, let database else { return }
         isScanning = true
         scanStartedAt = Date()
         progress = .idle
@@ -136,7 +178,8 @@ final class AppModel: ObservableObject {
             // A compaction holds the database: let it end before the scan writes.
             await pendingMaintenance?.value
             do {
-                let newScanID = try await scanner.scan(options: options) { [weak self] progress in
+                let job = ScanJob(database: database, jobID: UUID(), origin: .app)
+                let newScanID = try await job.run(options: options) { [weak self] progress in
                     Task { @MainActor in
                         self?.progress = progress
                     }
@@ -268,7 +311,7 @@ final class AppModel: ObservableObject {
     }
 
     func deleteScan(id: UUID) async {
-        guard let database, !isScanning, !isExporting else { return }
+        guard let database, !isScanBusy, !isExporting else { return }
         do {
             try await Task.detached { try database.deleteScan(id: id) }.value
             if selectedScanID == id { selectedScanID = nil }
@@ -279,7 +322,7 @@ final class AppModel: ObservableObject {
     }
 
     var canExport: Bool {
-        database != nil && selectedScan != nil && !isExporting && !isScanning
+        database != nil && selectedScan != nil && !isExporting && !isScanBusy
     }
 
     func exportScans(allHistory: Bool = false) {

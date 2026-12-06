@@ -139,3 +139,19 @@ struct ScanCancelRequest {
         try? FileManager.default.removeItem(at: url)
     }
 }
+
+/// What another process sees of the current scan. The lock is checked before the
+/// status: a scan writes its final status before releasing the lock, so a free lock
+/// next to a "running" status can only mean the scan was interrupted.
+struct ScanObservation: Sendable {
+    let lockHeld: Bool
+    let status: ScanStatus?
+
+    var isRunning: Bool { lockHeld }
+    var isInterrupted: Bool { !lockHeld && status?.state == .running }
+
+    static func current(in directory: URL) -> ScanObservation {
+        let lockHeld = ScanLock.isHeld(in: directory)
+        return ScanObservation(lockHeld: lockHeld, status: ScanStatusStore(directory: directory).read())
+    }
+}

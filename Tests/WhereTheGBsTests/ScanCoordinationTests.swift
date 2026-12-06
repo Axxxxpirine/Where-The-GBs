@@ -57,4 +57,81 @@ final class ScanCoordinationTests: XCTestCase {
         request.clear()
         XCTAssertFalse(request.isRequested(for: job))
     }
+
+    // MARK: Coordinated scan
+
+    private func makeTree() throws -> URL {
+        let root = directory.appendingPathComponent("Root", isDirectory: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Nested"), withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 4_096).write(to: root.appendingPathComponent("Nested/sample.bin"))
+        return root
+    }
+
+    private func makeJob(_ jobID: UUID = UUID(), root: URL) throws -> (ScanJob, StorageDatabase) {
+        let database = try StorageDatabase(url: directory.appendingPathComponent("history.sqlite"))
+        let job = ScanJob(database: database, jobID: jobID, origin: .agent, rootURL: root, minimumRecordedFileSize: 0)
+        return (job, database)
+    }
+
+    func testJobWritesCompletedStatusBeforeReleasingTheLock() async throws {
+        let jobID = UUID()
+        let (job, database) = try makeJob(jobID, root: try makeTree())
+        let scanID = try await job.run(options: .withoutClouds)
+
+        let status = try XCTUnwrap(ScanStatusStore(directory: directory).read())
+        XCTAssertEqual(status.jobID, jobID)
+        XCTAssertEqual(status.state, .completed)
+        XCTAssertEqual(status.scanID, scanID)
+        XCTAssertEqual(status.origin, .agent)
+        XCTAssertGreaterThan(status.itemCount, 0)
+        XCTAssertNotNil(status.finishedAt)
+        XCTAssertFalse(ScanLock.isHeld(in: directory))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("scan.cancel").path))
+        XCTAssertEqual(try database.scans().map(\.id), [scanID])
+    }
+
+    func testSecondJobIsRefusedWhileOneRuns() async throws {
+        let (job, _) = try makeJob(root: try makeTree())
+        let earlier = ScanStatus(
+            jobID: UUID(), origin: .app, state: .running,
+            startedAt: Date(timeIntervalSince1970: 1_800_000_000), updatedAt: Date(timeIntervalSince1970: 1_800_000_000), finishedAt: nil,
+            itemCount: 3, bytesSeen: 3, errorCount: 0, scanID: nil, failure: nil
+        )
+        try ScanStatusStore(directory: directory).write(earlier)
+        let lock = try XCTUnwrap(ScanLock.tryAcquire(in: directory))
+        defer { lock.release() }
+        do {
+            _ = try await job.run(options: .withoutClouds)
+            XCTFail("A second scan must be refused")
+        } catch DatabaseError.scanInProgress {}
+        XCTAssertEqual(ScanStatusStore(directory: directory).read(), earlier)
+    }
+
+    func testCancelRequestStopsTheJob() async throws {
+        let jobID = UUID()
+        let (job, database) = try makeJob(jobID, root: try makeTree())
+        try ScanCancelRequest(directory: directory).request(jobID: jobID)
+        do {
+            _ = try await job.run(options: .withoutClouds)
+            XCTFail("A cancelled scan must not complete")
+        } catch is CancellationError {}
+        XCTAssertEqual(ScanStatusStore(directory: directory).read()?.state, .cancelled)
+        XCTAssertTrue(try database.scans().isEmpty)
+        XCTAssertFalse(ScanCancelRequest(directory: directory).isRequested(for: jobID))
+    }
+
+    func testInterruptedScanIsDetected() async throws {
+        let crashed = ScanStatus(
+            jobID: UUID(), origin: .agent, state: .running, startedAt: Date(), updatedAt: Date(), finishedAt: nil,
+            itemCount: 3, bytesSeen: 3, errorCount: 0, scanID: nil, failure: nil
+        )
+        try ScanStatusStore(directory: directory).write(crashed)
+        let observation = ScanObservation.current(in: directory)
+        XCTAssertTrue(observation.isInterrupted)
+        XCTAssertFalse(observation.isRunning)
+
+        let (job, _) = try makeJob(root: try makeTree())
+        _ = try await job.run(options: .withoutClouds)
+        XCTAssertFalse(ScanObservation.current(in: directory).isInterrupted)
+    }
 }

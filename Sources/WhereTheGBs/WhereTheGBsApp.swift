@@ -17,7 +17,7 @@ struct WhereTheGBsApp: App {
                     model.startScan()
                 }
                 .keyboardShortcut("r", modifiers: [.command])
-                .disabled(model.isScanning || model.isExporting)
+                .disabled(model.isScanBusy || model.isExporting)
                 Button("Export This Snapshot and Its Reference…") { model.exportScans() }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(!model.canExport)

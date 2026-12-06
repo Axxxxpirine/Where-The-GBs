@@ -57,7 +57,7 @@ struct HistoryView: View {
                     .font(.callout).foregroundStyle(StorageStyle.secondaryText)
                 Spacer()
                 Button("Delete Snapshot…", role: .destructive) { scanToDelete = model.selectedScan }
-                    .disabled(model.selectedScanID == nil || model.isScanning || model.isExporting)
+                    .disabled(model.selectedScanID == nil || model.isScanBusy || model.isExporting)
             }
             .padding(StorageStyle.pageInset)
             .background(StorageStyle.chrome)

@@ -81,6 +81,22 @@
         }
       }
     },
+    "%@ items · %@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ items · %2$@ · %3$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ éléments · %@ · %@"
+          }
+        }
+      }
+    },
     "%@ items · %@ · %@ · %@/s": {
       "localizations": {
         "fr": {
@@ -197,6 +213,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Une référence, puis une comparaison"
+          }
+        }
+      }
+    },
+    "A scan is in progress. Try again when it has finished.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un scan est en cours. Réessayez quand il sera terminé."
           }
         }
       }
@@ -1171,6 +1197,16 @@
         }
       }
     },
+    "No history yet: run a first scan.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas encore d’historique : lancez un premier scan."
+          }
+        }
+      }
+    },
     "No measured changes": {
       "localizations": {
         "fr": {
@@ -1441,6 +1477,16 @@
         }
       }
     },
+    "Scan in progress in the background": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan en cours en arrière-plan"
+          }
+        }
+      }
+    },
     "See where your Mac’s space goes": {
       "localizations": {
         "fr": {
@@ -1601,6 +1647,26 @@
         }
       }
     },
+    "Started by an AI agent. The snapshot will appear when the scan finishes.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancé par un agent IA. L’instantané apparaîtra à la fin du scan."
+          }
+        }
+      }
+    },
+    "Started in another window. The snapshot will appear when the scan finishes.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancé dans une autre fenêtre. L’instantané apparaîtra à la fin du scan."
+          }
+        }
+      }
+    },
     "Status": {
       "localizations": {
         "fr": {
@@ -1627,6 +1693,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Les variations ci-dessous concernent les éléments mesurés. Elles peuvent différer de l’espace libre du volume."
+          }
+        }
+      }
+    },
+    "The history uses an older format. Open the new version of Where The GBs? once to update it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’historique utilise un ancien format. Ouvrez une fois la nouvelle version de Where The GBs? pour le mettre à jour."
           }
         }
       }
