@@ -8,6 +8,9 @@ Where The GBs? needs Full Disk Access to measure the whole disk. Its design keep
 - cloud placeholders are never downloaded
 - the contents of protected personal folders (Mail, Messages, Safari, Contacts…) are measured but not listed in the history
 - the history database and JSON exports are readable by the current user account only
+- the optional MCP server (`--mcp`) talks over stdio only, opens the history read-only and offers no tool that deletes, exports or changes settings
+- background scans (`--background-scan`) are started through LaunchServices so that they run as the app, with its Full Disk Access; AI tools never need that access
+- scans coordinate through files next to the history (`scan.lock`, `scan-status.json`, `scan.cancel`), readable by the current user account only; the status file never contains paths
 
 ## Reporting a vulnerability
 

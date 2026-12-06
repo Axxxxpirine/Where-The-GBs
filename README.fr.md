@@ -1,6 +1,6 @@
 # Where The GBs?
 
-Application macOS locale et en lecture seule pour comprendre l’occupation du disque et son évolution entre deux analyses manuelles. Aucun accès réseau, aucune télémétrie, aucune IA. Licence [MIT](LICENSE).
+Application macOS locale et en lecture seule pour comprendre l’occupation du disque et son évolution entre deux analyses manuelles. Aucun accès réseau, aucune télémétrie, aucune IA intégrée. Licence [MIT](LICENSE).
 
 L’interface est disponible en français et en anglais et suit la langue de macOS. Pour en choisir une autre : **Réglages Système → Général → Langue et région → Applications**.
 
@@ -62,6 +62,40 @@ Le menu **Exporter** propose le relevé sélectionné avec sa référence compat
 L’export contient tous les éléments enregistrés des relevés choisis, même ceux qui ne sont pas affichés à l’écran : chemins, tailles en octets, dates, erreurs de lecture, clouds et règles de mesure. Il inclut des notes d’interprétation pour éviter de compter deux fois les dossiers et leurs enfants, ou de confondre un élément non mesuré avec un élément vide. Les valeurs brutes de chaque relevé permettent de calculer les évolutions.
 
 Les noms et chemins sont conservés ; le contenu des fichiers n’est pas exporté. Aucun envoi automatique n’est effectué. Le JSON est écrit en arrière-plan, avec des permissions limitées au compte utilisateur. Un export interrompu ne remplace pas un fichier existant par un fichier partiel.
+
+## Utiliser depuis un agent IA (MCP)
+
+L’application contient un serveur [Model Context Protocol](https://modelcontextprotocol.io) local. Un agent IA peut lancer un relevé, attendre sa fin, le comparer avec la référence et explorer les dossiers qui ont grossi, sans ouvrir la fenêtre.
+
+Pour Claude Code :
+
+```sh
+claude mcp add --scope user where-the-gbs -- "/Applications/Where The GBs.app/Contents/MacOS/WhereTheGBs" --mcp
+```
+
+Pour Codex, dans `~/.codex/config.toml` :
+
+```toml
+[mcp_servers.where-the-gbs]
+command = "/Applications/Where The GBs.app/Contents/MacOS/WhereTheGBs"
+args = ["--mcp"]
+```
+
+Outils :
+
+- `list_snapshots` : relevés terminés et espace libre actuel.
+- `start_scan` : lance un relevé en arrière-plan, sans fenêtre. Il répond tout de suite ; un relevé prend quelques minutes.
+- `scan_status` : progression, puis le nouveau relevé, la cause d’un échec ou un relevé interrompu.
+- `cancel_scan` : arrête le relevé en cours, quel que soit celui qui l’a lancé.
+- `compare_snapshots` : les plus grosses variations, par défaut entre le dernier relevé et le plus récent relevé compatible.
+- `list_folder` : un dossier trié par taille, avec ses variations. Accepte `~/…`, `/Users/…` ou le chemin complet sur le volume.
+
+Fonctionnement et limites :
+
+- Le serveur communique uniquement par stdio et lit l’historique en lecture seule. Il ne supprime rien, n’exporte rien et ne change aucun réglage.
+- Les relevés sont faits par l’application elle-même, lancée par macOS (`open`) : ils utilisent son accès complet au disque et sa sélection de clouds. Les outils IA n’ont jamais besoin de l’accès complet au disque.
+- Un seul relevé à la fois : ouvrir l’application pendant un relevé en arrière-plan affiche sa progression et permet de l’annuler.
+- L’application n’embarque aucune IA, mais ce que renvoie le serveur (chemins et tailles) part chez le fournisseur de l’agent auquel on le relie.
 
 ## Développement
 

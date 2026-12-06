@@ -15,8 +15,10 @@ Where The GBs? is a small native macOS app that answers that question. It record
 - **History**: every snapshot stays on your Mac in a compact SQLite database, and you can delete any of them.
 - **Accurate sizes**: hard links are counted once, APFS clones are flagged as shared space, and the scanner follows neither symbolic links nor mounted volumes.
 - **Cloud-aware**: files that are only in the cloud are never downloaded. Each provider in `~/Library/CloudStorage` (iCloud Drive, Google Drive, OneDrive, Synology Drive…) can be included or excluded.
-- **Private by design**: no network access, no telemetry, no AI. The contents of protected personal folders (Mail, Messages, Safari, Contacts…) are measured but never listed in the history.
+- **Private by design**: no network access, no telemetry, no built-in AI. The contents of protected personal folders (Mail, Messages, Safari, Contacts…) are measured but never listed in the history.
 - **JSON export** (⇧⌘E): export a snapshot and its reference, or the whole history, with paths, sizes, dates and interpretation notes, so you can analyse it in another tool.
+
+- **AI agents (MCP)**: an optional local MCP server lets an agent such as Claude Code or Codex scan, compare and explore without opening the app.
 
 ![Evolution view](docs/screenshots/evolution-light.png)
 
@@ -44,6 +46,40 @@ Some details worth knowing:
 - “Appeared” and “Disappeared” mean an item is recorded in only one of the two snapshots: it may be new or deleted, or simply below the 8 MB threshold in the other one.
 - Snapshots taken without Full Disk Access, with a different cloud selection or with an older version of the measurement rules are never compared with each other, to avoid false differences.
 - The history lives in `~/Library/Application Support/Where The GBs/history.sqlite` and can only be read by your user account.
+
+## Use it from an AI agent (MCP)
+
+The app includes a local [Model Context Protocol](https://modelcontextprotocol.io) server. An AI agent can start a scan, wait for it, compare it with the reference and drill into the folders that grew, without opening the window.
+
+Add it to Claude Code:
+
+```sh
+claude mcp add --scope user where-the-gbs -- "/Applications/Where The GBs.app/Contents/MacOS/WhereTheGBs" --mcp
+```
+
+Or to Codex, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.where-the-gbs]
+command = "/Applications/Where The GBs.app/Contents/MacOS/WhereTheGBs"
+args = ["--mcp"]
+```
+
+Tools:
+
+- `list_snapshots`: completed snapshots and the current free space.
+- `start_scan`: starts a scan in the background, without a window. It returns at once; a scan takes a few minutes.
+- `scan_status`: progress, then the new snapshot, the reason of a failure, or an interrupted scan.
+- `cancel_scan`: stops the scan in progress, whoever started it.
+- `compare_snapshots`: the largest changes, by default between the latest snapshot and the most recent compatible one.
+- `list_folder`: a folder by size, with its changes. Accepts `~/…`, `/Users/…` or the full path on the volume.
+
+How it works and what it never does:
+
+- The server talks over stdio only and reads the history read-only. It never deletes, exports or changes a setting.
+- Scans run in the app itself, started through macOS (`open`), so they use the app's Full Disk Access and its cloud selection. Your AI tools never need Full Disk Access.
+- One scan at a time: if you open the app during a background scan, it shows the progress and can cancel it.
+- The app has no built-in AI, but what the server returns (paths and sizes) goes to the provider of the agent you connect it to.
 
 ## Build from source
 
