@@ -138,6 +138,108 @@ final class StorageDatabaseTests: XCTestCase {
         XCTAssertNoThrow(try JSONSerialization.jsonObject(with: Data(contentsOf: destination)))
     }
 
+    func testOpeningWhileAScanHoldsTheLockDoesNotFail() throws {
+        let database = try StorageDatabase(url: url)
+        _ = try addScan(to: database, paths: ["/R/a"])
+        let lock = try XCTUnwrap(ScanLock.tryAcquire(in: temporary))
+        let running = UUID()
+        let writer = try database.createWriter()
+        try writer.begin(record(running))
+
+        let other = try StorageDatabase(url: url)
+        XCTAssertEqual(try other.scans().count, 1, "The running scan stays invisible until it commits")
+
+        try writer.finish(scanID: running, status: .completed, itemCount: 0, errorCount: 0, excludedCloudCount: 0)
+        lock.release()
+        XCTAssertTrue(try StorageDatabase(url: url).scans().contains { $0.id == running })
+    }
+
+    func testDeleteIsRefusedDuringAScan() throws {
+        let database = try StorageDatabase(url: url)
+        let id = try addScan(to: database, paths: ["/R/a"])
+        let lock = try XCTUnwrap(ScanLock.tryAcquire(in: temporary))
+        XCTAssertThrowsError(try database.deleteScan(id: id)) { error in
+            guard case DatabaseError.scanInProgress = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertEqual(try database.scans().map(\.id), [id])
+        XCTAssertNoThrow(try database.performMaintenance(), "Maintenance is skipped, not failed")
+        lock.release()
+    }
+
+    func testReadOnlyOpeningReportsMissingAndOutdatedHistory() throws {
+        XCTAssertThrowsError(try StorageDatabase(url: url, mode: .readOnly)) { error in
+            guard case DatabaseError.missing = error else { return XCTFail("\(error)") }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "Read-only opening never creates the history")
+
+        try rawExecute("CREATE TABLE scans (id TEXT PRIMARY KEY, started_at REAL NOT NULL);")
+        XCTAssertThrowsError(try StorageDatabase(url: url, mode: .readOnly)) { error in
+            guard case DatabaseError.outdatedSchema = error else { return XCTFail("\(error)") }
+        }
+        try FileManager.default.removeItem(at: url)
+
+        let id = try addScan(to: StorageDatabase(url: url), paths: ["/R/a"])
+        let modified = try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+        let reader = try StorageDatabase(url: url, mode: .readOnly)
+        XCTAssertEqual(try reader.scans().map(\.id), [id])
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date, modified)
+    }
+
+    func testDirectionFilterAppliesBeforeTheLimit() throws {
+        let database = try StorageDatabase(url: url)
+        let before = try addSizedScan(to: database, sizes: ["/R/a": 900, "/R/b": 800, "/R/c": 700, "/R/up": 10], startedAt: 100)
+        let after = try addSizedScan(to: database, sizes: ["/R/a": 100, "/R/b": 100, "/R/c": 100, "/R/up": 60], startedAt: 200)
+
+        let all = try database.largestChanges(currentScanID: after, previousScanID: before, limit: 3)
+        XCTAssertFalse(all.contains { $0.path == "/R/up" })
+        let increases = try database.largestChanges(currentScanID: after, previousScanID: before, limit: 3, direction: .increases)
+        XCTAssertEqual(increases.map(\.path), ["/R/up"])
+        let decreases = try database.largestChanges(currentScanID: after, previousScanID: before, limit: 10, direction: .decreases)
+        XCTAssertTrue(decreases.allSatisfy { $0.delta < 0 })
+        XCTAssertTrue(decreases.contains { $0.path == "/R" })
+    }
+
+    func testEntryReturnsTheFolderItself() throws {
+        let database = try StorageDatabase(url: url)
+        let before = try addSizedScan(to: database, sizes: ["/R/a": 900], startedAt: 100)
+        let after = try addSizedScan(to: database, sizes: ["/R/a": 100], startedAt: 200)
+        let folder = try XCTUnwrap(database.entry(scanID: after, path: "/R/a", comparedWith: before))
+        XCTAssertEqual(folder.allocatedSize, 100)
+        XCTAssertEqual(folder.previousAllocatedSize, 900)
+        XCTAssertEqual(folder.parentPath, "/R")
+        XCTAssertEqual(try database.entry(scanID: after, path: "/R", comparedWith: nil)?.name, "Disque")
+        XCTAssertNil(try database.entry(scanID: after, path: "/R/missing", comparedWith: nil))
+    }
+
+    private func record(_ id: UUID, startedAt: Date = Date()) -> ScanRecord {
+        ScanRecord(
+            id: id, startedAt: startedAt, finishedAt: nil, rootPath: "/R", volumeName: "Disque",
+            totalCapacity: 1_000, freeSpace: 500, status: .running, itemCount: 0, errorCount: 0,
+            excludedCloudCount: 0, includedCloudProviders: [], hadFullDiskAccess: true
+        )
+    }
+
+    private func addSizedScan(to database: StorageDatabase, sizes: [String: Int64], startedAt: TimeInterval) throws -> UUID {
+        let id = UUID()
+        let writer = try database.createWriter()
+        try writer.begin(record(id, startedAt: Date(timeIntervalSince1970: startedAt)))
+        let total = sizes.values.reduce(0, +)
+        try writer.insert(StorageEntry(
+            scanID: id, path: "/R", parentPath: nil, name: "Disque", kind: .directory,
+            logicalSize: total, allocatedSize: total, modificationDate: nil,
+            isPackage: false, isHidden: false, readError: nil, previousAllocatedSize: nil
+        ))
+        for (path, size) in sizes {
+            try writer.insert(StorageEntry(
+                scanID: id, path: path, parentPath: "/R", name: (path as NSString).lastPathComponent, kind: .directory,
+                logicalSize: size, allocatedSize: size, modificationDate: nil,
+                isPackage: false, isHidden: false, readError: nil, previousAllocatedSize: nil
+            ))
+        }
+        try writer.finish(scanID: id, status: .completed, itemCount: sizes.count, errorCount: 0, excludedCloudCount: 0)
+        return id
+    }
+
     private func addScan(to database: StorageDatabase, paths: [String]) throws -> UUID {
         let id = UUID()
         let writer = try database.createWriter()

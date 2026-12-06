@@ -6,14 +6,26 @@ enum DatabaseError: LocalizedError {
     case open(String)
     case statement(String)
     case execution(String)
+    case missing
+    case outdatedSchema
+    case scanInProgress
 
     var errorDescription: String? {
         switch self {
+        case .missing: String(localized: "No history yet: run a first scan.")
+        case .outdatedSchema: String(localized: "The history uses an older format. Open the new version of Where The GBs? once to update it.")
+        case .scanInProgress: String(localized: "A scan is in progress. Try again when it has finished.")
         case .open(let message): String(localized: "Could not open the history: \(message)")
         case .statement(let message): String(localized: "Invalid SQLite statement: \(message)")
         case .execution(let message): String(localized: "SQLite error: \(message)")
         }
     }
+}
+
+enum ChangeDirection: String, Sendable {
+    case all
+    case increases
+    case decreases
 }
 
 private let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
@@ -40,14 +52,44 @@ final class StorageDatabase: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.wherethegbs.database")
     private var connection: OpaquePointer?
 
-    init(url: URL) throws {
+    enum Mode {
+        case readWrite
+        /// For the MCP server: never creates, migrates or cleans the history.
+        case readOnly
+    }
+
+    private var lockDirectory: URL { url.deletingLastPathComponent() }
+
+    init(url: URL, mode: Mode = .readWrite) throws {
         self.url = url
-        try Self.restrictPermissions(of: url)
-        connection = try Self.openConnection(at: url)
-        try queue.sync {
-            try Self.configure(connection)
-            try Self.migrate(connection)
-            try Self.removeIncompleteScans(connection)
+        switch mode {
+        case .readWrite:
+            try Self.restrictPermissions(of: url)
+            connection = try Self.openConnection(at: url)
+            // A scan holds one write transaction from start to end, possibly in another
+            // process: writing now would wait, then fail with "database is locked".
+            let lock = try ScanLock.tryAcquire(in: lockDirectory)
+            try queue.sync {
+                if let lock {
+                    defer { lock.release() }
+                    try Self.configure(connection)
+                    try Self.migrate(connection)
+                    try Self.removeIncompleteScans(connection)
+                } else {
+                    sqlite3_busy_timeout(connection, 5_000)
+                    try Self.execute(connection, "PRAGMA foreign_keys = ON;")
+                }
+            }
+        case .readOnly:
+            guard FileManager.default.fileExists(atPath: url.path) else { throw DatabaseError.missing }
+            connection = try Self.openConnection(at: url, flags: SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX)
+            sqlite3_busy_timeout(connection, 5_000)
+            try queue.sync {
+                guard try Self.tableExists("paths", database: connection),
+                      try Self.hasColumn("key", in: "scans", database: connection) else {
+                    throw DatabaseError.outdatedSchema
+                }
+            }
         }
     }
 
@@ -157,6 +199,49 @@ final class StorageDatabase: @unchecked Sendable {
         }
     }
 
+    /// The recorded row of one path, compared with a reference scan when given.
+    func entry(scanID: UUID, path: String, comparedWith previousScanID: UUID?) throws -> StorageEntry? {
+        try queue.sync {
+            let sql = """
+            SELECT e.kind, e.logical_size, e.allocated_size, e.shared_size,
+                   e.modified_at, e.is_package, e.is_hidden, e.read_error,
+                   prev.allocated_size, s.volume_name, parent.path
+            FROM scans s
+            JOIN paths p ON p.path = ?3
+            JOIN entries e ON e.scan_key = s.key AND e.path_id = p.id
+            LEFT JOIN paths parent ON parent.id = e.parent_id
+            LEFT JOIN entries prev
+                ON prev.scan_key = (SELECT key FROM scans WHERE id = ?2)
+               AND prev.path_id = e.path_id
+            WHERE s.id = ?1;
+            """
+            let statement = try Self.prepare(connection, sql)
+            defer { sqlite3_finalize(statement) }
+            Self.bind(scanID.uuidString, to: statement, at: 1)
+            Self.bind(previousScanID?.uuidString, to: statement, at: 2)
+            Self.bind(path, to: statement, at: 3)
+            guard sqlite3_step(statement) == SQLITE_ROW else { return nil }
+            let parentPath = Self.optionalText(statement, 10)
+            return StorageEntry(
+                scanID: scanID,
+                path: path,
+                parentPath: parentPath,
+                name: parentPath == nil ? Self.text(statement, 9) : Self.lastComponent(of: path),
+                kind: StorageEntry.Kind(rawValue: Self.text(statement, 0)) ?? .other,
+                logicalSize: sqlite3_column_int64(statement, 1),
+                allocatedSize: sqlite3_column_int64(statement, 2),
+                modificationDate: Self.date(statement, 4),
+                isPackage: sqlite3_column_int(statement, 5) != 0,
+                isHidden: sqlite3_column_int(statement, 6) != 0,
+                readError: Self.optionalText(statement, 7),
+                previousAllocatedSize: sqlite3_column_type(statement, 8) == SQLITE_NULL
+                    ? nil
+                    : sqlite3_column_int64(statement, 8),
+                sharedSize: sqlite3_column_int64(statement, 3)
+            )
+        }
+    }
+
     /// Children recorded in the reference scan but absent from the current one.
     func removedChildren(scanID: UUID, parentPath: String, previousScanID: UUID) throws -> [StorageEntry] {
         try queue.sync {
@@ -205,8 +290,19 @@ final class StorageDatabase: @unchecked Sendable {
         }
     }
 
-    func largestChanges(currentScanID: UUID, previousScanID: UUID, limit: Int = 500) throws -> [StorageChange] {
-        try queue.sync {
+    func largestChanges(
+        currentScanID: UUID,
+        previousScanID: UUID,
+        limit: Int = 500,
+        direction: ChangeDirection = .all
+    ) throws -> [StorageChange] {
+        // Filtered before the limit: otherwise large decreases would hide every increase.
+        let directionClause = switch direction {
+        case .all: ""
+        case .increases: "AND COALESCE(c.allocated_size, 0) > COALESCE(pv.allocated_size, 0)"
+        case .decreases: "AND COALESCE(c.allocated_size, 0) < COALESCE(pv.allocated_size, 0)"
+        }
+        return try queue.sync {
             let sql = """
             WITH cur(key) AS (SELECT key FROM scans WHERE id = ?1),
                  prv(key) AS (SELECT key FROM scans WHERE id = ?2),
@@ -232,6 +328,7 @@ final class StorageDatabase: @unchecked Sendable {
             LEFT JOIN entries c ON c.scan_key = (SELECT key FROM cur) AND c.path_id = ids.path_id
             LEFT JOIN entries pv ON pv.scan_key = (SELECT key FROM prv) AND pv.path_id = ids.path_id
             WHERE COALESCE(c.allocated_size, 0) != COALESCE(pv.allocated_size, 0)
+              \(directionClause)
             ORDER BY ABS(COALESCE(c.allocated_size, 0) - COALESCE(pv.allocated_size, 0)) DESC
             LIMIT ?3;
             """
@@ -263,6 +360,8 @@ final class StorageDatabase: @unchecked Sendable {
 
     /// Deletes a scan, forgets the paths no other scan uses and returns the space to the disk.
     func deleteScan(id: UUID) throws {
+        guard let lock = try ScanLock.tryAcquire(in: lockDirectory) else { throw DatabaseError.scanInProgress }
+        defer { lock.release() }
         try queue.sync {
             try Self.execute(connection, "BEGIN IMMEDIATE TRANSACTION;")
             do {
@@ -285,6 +384,9 @@ final class StorageDatabase: @unchecked Sendable {
     /// Reclaims free pages when they are worth it and empties the write-ahead log,
     /// which otherwise keeps the size of the largest scan on disk.
     func performMaintenance() throws {
+        // During a scan, maintenance waits for the next pass.
+        guard let lock = try ScanLock.tryAcquire(in: lockDirectory) else { return }
+        defer { lock.release() }
         try queue.sync {
             let freeBytes = try Self.integer(connection, "PRAGMA freelist_count;")
                 * Self.integer(connection, "PRAGMA page_size;")
@@ -310,14 +412,12 @@ final class StorageDatabase: @unchecked Sendable {
         }
     }
 
-    fileprivate static func openConnection(at url: URL) throws -> OpaquePointer? {
+    fileprivate static func openConnection(
+        at url: URL,
+        flags: Int32 = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
+    ) throws -> OpaquePointer? {
         var database: OpaquePointer?
-        let result = sqlite3_open_v2(
-            url.path,
-            &database,
-            SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX,
-            nil
-        )
+        let result = sqlite3_open_v2(url.path, &database, flags, nil)
         guard result == SQLITE_OK else {
             let message = errorMessage(database)
             sqlite3_close(database)
