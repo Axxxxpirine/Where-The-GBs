@@ -130,14 +130,7 @@ final class AppModel: ObservableObject {
         progress = .idle
         errorMessage = nil
         refreshCloudProviders()
-        let detectedProviders = Set(cloudProviders.map(\.name))
-        let includedCloudProviders = includeCloudStorage
-            ? selectedCloudProviderNames.intersection(detectedProviders)
-            : []
-        let options = DiskScanner.Options(
-            includedCloudProviders: includedCloudProviders,
-            hasFullDiskAccess: hasFullDiskAccess
-        )
+        let options = ScanSettings.options(defaults: defaults, hasFullDiskAccess: hasFullDiskAccess)
         let pendingMaintenance = maintenanceTask
         scanTask = Task { [self] in
             // A compaction holds the database: let it end before the scan writes.
@@ -261,50 +254,12 @@ final class AppModel: ObservableObject {
         return Self.children(of: entry, current: current, removed: removed)
     }
 
-    /// Adds the unrecorded remainder of a folder as one row, and the items that
-    /// left the folder since the reference scan after the current ones.
     nonisolated static func children(
         of entry: StorageEntry,
         current: [StorageEntry],
         removed: [StorageEntry]
     ) -> [StorageEntry] {
-        var entries = current
-        let representedLogical = current.reduce(Int64(0)) { $0 + $1.logicalSize }
-        let representedAllocated = current.reduce(Int64(0)) { $0 + $1.allocatedSize }
-        let groupedLogical = max(0, entry.logicalSize - representedLogical)
-        let groupedAllocated = max(0, entry.allocatedSize - representedAllocated)
-
-        if groupedLogical > 0 || groupedAllocated > 0 {
-            // The remainder's previous size is known only if every row was recorded in
-            // both scans. An item crossing the recording threshold moves its size
-            // between the remainder and its own row, which would fake a variation.
-            let everyRowMatched = removed.isEmpty && current.allSatisfy { $0.previousAllocatedSize != nil }
-            let previousRepresented = current.reduce(Int64(0)) { $0 + ($1.previousAllocatedSize ?? 0) }
-            let previousGrouped = everyRowMatched
-                ? entry.previousAllocatedSize.map { max(0, $0 - previousRepresented) }
-                : nil
-            entries.append(
-                StorageEntry(
-                    scanID: entry.scanID,
-                    path: entry.path + "/.wherethegbs-grouped-small-files",
-                    parentPath: entry.path,
-                    name: PrivacyRules.isPrivateRoot(entry.path) ? String(localized: "Personal content, not itemized") : String(localized: "Grouped small items"),
-                    kind: .aggregate,
-                    logicalSize: groupedLogical,
-                    allocatedSize: groupedAllocated,
-                    modificationDate: nil,
-                    isPackage: false,
-                    isHidden: false,
-                    readError: nil,
-                    previousAllocatedSize: previousGrouped
-                )
-            )
-        }
-        entries.sort {
-            if $0.allocatedSize == $1.allocatedSize { return $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            return $0.allocatedSize > $1.allocatedSize
-        }
-        return entries + removed
+        FolderListing.rows(of: entry, current: current, removed: removed)
     }
 
     func deleteSelectedScan() async {
@@ -407,26 +362,8 @@ final class AppModel: ObservableObject {
     }
 
     private func refreshCloudProviders() {
-        let cloudRoot = URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/CloudStorage", isDirectory: true)
-        let keys: Set<URLResourceKey> = [.isDirectoryKey]
-        let urls = (try? FileManager.default.contentsOfDirectory(
-            at: cloudRoot,
-            includingPropertiesForKeys: Array(keys),
-            options: [.skipsHiddenFiles]
-        )) ?? []
-        cloudProviders = urls.compactMap { url in
-            guard (try? url.resourceValues(forKeys: keys).isDirectory) == true else { return nil }
-            return CloudProvider(name: url.lastPathComponent, path: url.path)
-        }
-        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-
-        if defaults.object(forKey: "selectedCloudProviders") == nil {
-            selectedCloudProviderNames = Set(cloudProviders.map(\.name))
-            defaults.set(Array(selectedCloudProviderNames).sorted(), forKey: "selectedCloudProviders")
-        } else {
-            selectedCloudProviderNames = Set(defaults.stringArray(forKey: "selectedCloudProviders") ?? [])
-        }
+        cloudProviders = ScanSettings.detectedCloudProviders()
+        selectedCloudProviderNames = ScanSettings.selectedProviderNames(defaults: defaults, detected: cloudProviders)
     }
 
     /// Keeps a valid reference, or picks the most recent compatible earlier scan.
